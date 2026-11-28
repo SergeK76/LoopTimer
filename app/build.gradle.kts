@@ -48,6 +48,15 @@ android {
     }
 }
 
+val releaseApkName = "LoopTimer_${android.defaultConfig.versionName}.apk"
+
+tasks.register<Sync>("prepareReleaseApk") {
+    dependsOn("assembleRelease")
+    from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+    into(layout.buildDirectory.dir("outputs/distribution"))
+    rename { releaseApkName }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")

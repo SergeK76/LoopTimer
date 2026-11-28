@@ -26,7 +26,8 @@ Execute na raiz do projeto:
 * Windows: `gradlew.bat assembleDebug`
 
 O APK será criado em `app/build/outputs/apk/debug/app-debug.apk`.
-A compilação local acima é para desenvolvimento. Para criar uma atualização com a mesma assinatura do GitHub Actions, use `assembleRelease` com a chave do projeto configurada em `~/.android/looptimer/`.
+A compilação local acima é para desenvolvimento. Para criar uma atualização com a mesma assinatura do GitHub Actions, use `prepareReleaseApk` com a chave do projeto configurada em `~/.android/looptimer/`.
+O APK assinado fica em `app/build/outputs/distribution/`.
 
 ## Baixar o APK pelo GitHub Actions
 
@@ -34,7 +35,7 @@ O GitHub compila automaticamente quando a branch `main` é atualizada. Os APKs p
 
 1. Abra a aba **Actions** e selecione **Build Android APK**.
 2. Clique em **Run workflow**, escolha a branch `main` e inicie a compilação.
-3. Após a compilação bem-sucedida, baixe o artefato **LoopTimer-APK**. Ele contém `app-release.apk`.
+3. Após a compilação bem-sucedida, baixe o artefato `LoopTimer_<version>`. Ele contém `LoopTimer_<version>.apk`.
 4. Extraia o arquivo no dispositivo Android e instale o APK. O Android pode pedir permissão para instalar dessa origem.
 5. Para o temporizador funcionar melhor em segundo plano, permita notificações e defina o uso de bateria do LoopTimer como **Sem restrições**.
 

@@ -26,7 +26,8 @@
 * Windows: `gradlew.bat assembleDebug`
 
 APK появится здесь: `app/build/outputs/apk/debug/app-debug.apk`.
-Локальная сборка выше подходит для разработки. Чтобы собрать обновление с той же подписью, что и в GitHub Actions, используйте `assembleRelease` и ключ проекта из `~/.android/looptimer/`.
+Локальная сборка выше подходит для разработки. Чтобы собрать обновление с той же подписью, что и в GitHub Actions, используйте `prepareReleaseApk` и ключ проекта из `~/.android/looptimer/`.
+Подписанный APK появится в `app/build/outputs/distribution/`.
 
 ## Скачать APK через GitHub Actions
 
@@ -34,7 +35,7 @@ GitHub запускает сборку при обновлении ветки `m
 
 1. Откройте вкладку **Actions** и выберите **Build Android APK**.
 2. Нажмите **Run workflow**, выберите ветку `main` и запустите сборку.
-3. После успешной сборки скачайте артефакт **LoopTimer-APK**. Внутри находится `app-release.apk`.
+3. После успешной сборки скачайте артефакт `LoopTimer_<version>`. Внутри находится `LoopTimer_<version>.apk`.
 4. Распакуйте архив на Android-устройстве и установите APK. Android может попросить разрешить установку из этого источника.
 5. Чтобы таймер надёжнее работал в фоне, разрешите уведомления и выберите для LoopTimer режим батареи **«Без ограничений»**.
 

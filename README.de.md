@@ -26,7 +26,8 @@ Führe den Befehl im Projektstamm aus:
 * Windows: `gradlew.bat assembleDebug`
 
 Die APK wird unter `app/build/outputs/apk/debug/app-debug.apk` erstellt.
-Der lokale Build oben dient der Entwicklung. Für ein Update mit derselben Signatur wie in GitHub Actions verwende `assembleRelease` mit dem Projektschlüssel in `~/.android/looptimer/`.
+Der lokale Build oben dient der Entwicklung. Für ein Update mit derselben Signatur wie in GitHub Actions verwende `prepareReleaseApk` mit dem Projektschlüssel in `~/.android/looptimer/`.
+Die signierte APK liegt unter `app/build/outputs/distribution/`.
 
 ## APK über GitHub Actions herunterladen
 
@@ -34,7 +35,7 @@ GitHub erstellt bei Änderungen an `main` automatisch einen Build. Veröffentlic
 
 1. Öffne den Tab **Actions** und wähle **Build Android APK**.
 2. Klicke auf **Run workflow**, wähle den Branch `main` und starte den Build.
-3. Nach erfolgreichem Build lade das Artefakt **LoopTimer-APK** herunter. Es enthält `app-release.apk`.
+3. Nach erfolgreichem Build lade das Artefakt `LoopTimer_<version>` herunter. Es enthält `LoopTimer_<version>.apk`.
 4. Entpacke das Archiv auf deinem Android-Gerät und installiere die APK. Android fragt möglicherweise, ob Installationen aus dieser Quelle erlaubt sind.
 5. Erlaube Benachrichtigungen und stelle den Akkuverbrauch für LoopTimer auf **Uneingeschränkt**, damit der Timer zuverlässiger im Hintergrund läuft.
 

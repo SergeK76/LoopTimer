@@ -26,7 +26,8 @@
 * Windows：`gradlew.bat assembleDebug`
 
 APK 将生成在 `app/build/outputs/apk/debug/app-debug.apk`。
-上述本地构建用于开发。要构建与 GitHub Actions 签名一致的更新，请使用 `assembleRelease`，并在 `~/.android/looptimer/` 中配置项目签名密钥。
+上述本地构建用于开发。要构建与 GitHub Actions 签名一致的更新，请使用 `prepareReleaseApk`，并在 `~/.android/looptimer/` 中配置项目签名密钥。
+签名后的 APK 位于 `app/build/outputs/distribution/`.
 
 ## 从 GitHub Actions 下载 APK
 
@@ -34,7 +35,7 @@ APK 将生成在 `app/build/outputs/apk/debug/app-debug.apk`。
 
 1. 打开仓库的 **Actions** 标签页，选择 **Build Android APK**。
 2. 点击 **Run workflow**，选择 `main` 分支并启动构建。
-3. 构建成功后，下载 **LoopTimer-APK** artifact，其中包含 `app-release.apk`。
+3. 构建成功后，下载 `LoopTimer_<version>` artifact，其中包含 `LoopTimer_<version>.apk`。
 4. 在 Android 设备上解压并安装 APK。系统可能会要求允许从该来源安装应用。
 5. 为了让计时器在后台更可靠地运行，请允许通知，并将 LoopTimer 的电池使用设置为**不受限制**。
 

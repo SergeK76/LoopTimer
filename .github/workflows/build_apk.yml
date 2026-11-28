@@ -47,13 +47,13 @@ jobs:
           mkdir -p "$signing_dir"
           printf '%s' "$LOOPTIMER_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.p12"
           printf '%s' "$LOOPTIMER_KEYSTORE_PASSWORD" > "$signing_dir/password"
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew prepareReleaseApk --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v5
         with:
-          name: LoopTimer-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: LoopTimer_${{ steps.version.outputs.name }}
+          path: app/build/outputs/distribution/LoopTimer_${{ steps.version.outputs.name }}.apk
           if-no-files-found: error
 
   publish:
@@ -70,7 +70,7 @@ jobs:
       - name: Download signed APK
         uses: actions/download-artifact@v5
         with:
-          name: LoopTimer-APK
+          name: LoopTimer_${{ needs.build.outputs.version }}
           path: release
 
       - name: Publish GitHub Release
@@ -93,7 +93,6 @@ jobs:
             exit 1
           fi
 
-          asset="release/LoopTimer-$tag.apk"
-          mv release/app-release.apk "$asset"
+          asset="release/LoopTimer_${APP_VERSION}.apk"
           gh release create "$tag" "$asset" \
             --target "$GITHUB_SHA" --title "LoopTimer $APP_VERSION" --generate-notes

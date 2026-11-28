@@ -26,7 +26,8 @@ JDK 17 और Android SDK Platform 34 के साथ Build Tools 34.0.0 चा
 * Windows: `gradlew.bat assembleDebug`
 
 APK यहाँ बनेगी: `app/build/outputs/apk/debug/app-debug.apk`।
-ऊपर दिया गया स्थानीय बिल्ड डेवलपमेंट के लिए है। GitHub Actions जैसी ही सिग्नेचर वाली अपडेट बनाने के लिए `~/.android/looptimer/` में प्रोजेक्ट की साइनिंग कुंजी कॉन्फ़िगर करें और `assembleRelease` चलाएँ।
+ऊपर दिया गया स्थानीय बिल्ड डेवलपमेंट के लिए है। GitHub Actions जैसी ही सिग्नेचर वाली अपडेट बनाने के लिए `~/.android/looptimer/` में प्रोजेक्ट की साइनिंग कुंजी कॉन्फ़िगर करें और `prepareReleaseApk` चलाएँ।
+साइन की गई APK यहाँ मिलेगी: `app/build/outputs/distribution/`.
 
 ## GitHub Actions से APK डाउनलोड करें
 
@@ -34,7 +35,7 @@ APK यहाँ बनेगी: `app/build/outputs/apk/debug/app-debug.apk`।
 
 1. **Actions** टैब खोलें और **Build Android APK** चुनें।
 2. **Run workflow** दबाएँ, `main` ब्रांच चुनें और बिल्ड शुरू करें।
-3. बिल्ड सफल होने पर **LoopTimer-APK** artifact डाउनलोड करें। इसमें `app-release.apk` होगा।
+3. बिल्ड सफल होने पर `LoopTimer_<version>` artifact डाउनलोड करें। इसमें `LoopTimer_<version>.apk` होगा।
 4. Android डिवाइस पर archive खोलकर APK इंस्टॉल करें। Android उस स्रोत से इंस्टॉल की अनुमति माँग सकता है।
 5. बैकग्राउंड में टाइमर बेहतर चलाने के लिए नोटिफ़िकेशन की अनुमति दें और LoopTimer की battery setting **Unrestricted** करें।
 
