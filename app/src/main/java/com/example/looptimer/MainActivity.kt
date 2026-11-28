@@ -19,7 +19,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.OpenableColumns
 import android.view.WindowManager
-import android.widget.NumberPicker
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,8 +107,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -138,7 +143,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.random.Random
 
 data class SoundOption(
     val title: String,
@@ -250,6 +257,7 @@ fun LoopTimerScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var presetSeconds by remember { mutableStateOf(DEFAULT_PRESETS.indices.map(settings::getPresetSeconds)) }
     var editingPreset by rememberSaveable { mutableStateOf<Int?>(null) }
+    var recentSeconds by remember { mutableStateOf(settings.getRecentSeconds()) }
 
     LaunchedEffect(currentLanguage, settings.ringtoneUri, settings.customRingtoneTitle) {
         ringtoneTitle = settings.getRingtoneTitle(context, strings)
@@ -312,6 +320,22 @@ fun LoopTimerScreen(
                     )
                 }
             }
+            // История: 4 последних запуска, самый старый справа
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (slot in 0 until 4) {
+                    val duration = recentSeconds.getOrNull(slot)
+                    RecentChip(
+                        label = duration?.let { formatDuration(it * 1000L) },
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (duration != null) applyTime(duration / 3600, duration / 60 % 60, duration % 60)
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -327,6 +351,16 @@ fun LoopTimerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (timerState.isRunning && displayMode == DisplayMode.ORBIT_3D) {
+                            starFieldModifier(
+                                animated = !timerState.isPaused && !timerState.isWaitingOk,
+                                lap = timerState.lapCount
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(cardPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -512,6 +546,7 @@ fun LoopTimerScreen(
                         putExtra(TimerService.EXTRA_INTERVAL_MS, totalMillis)
                     }
                     ContextCompat.startForegroundService(context, startIntent)
+                    recentSeconds = settings.addRecentSeconds((totalMillis / 1000L).toInt())
                 },
                 enabled = totalMillis > 0L,
                 modifier = Modifier
@@ -779,7 +814,8 @@ fun LoopTimerScreen(
                         }
                     }
                 } else {
-                    val pickerHeight = (maxHeight * 0.38f).coerceIn(140.dp, 240.dp)
+                    // Барабан на 30% выше прежнего
+                    val pickerHeight = (maxHeight * 0.38f * 1.3f).coerceIn(182.dp, 312.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -787,7 +823,7 @@ fun LoopTimerScreen(
                             .padding(top = 2.dp, bottom = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = if (timerState.isRunning) Arrangement.spacedBy(18.dp)
-                            else Arrangement.SpaceEvenly
+                            else Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                     ) {
                         presets()
                         timerCard(264.dp, false, 36.sp, pickerHeight)
@@ -931,18 +967,110 @@ private fun SettingsChoice(
 }
 
 private const val ORBIT_TILT_DEGREES = -18f
-private val orbitStars = listOf(
-    Offset(-0.83f, -0.77f),
-    Offset(-0.32f, -0.74f),
-    Offset(0.29f, -0.91f),
-    Offset(0.78f, -0.82f),
-    Offset(0.94f, -0.37f),
-    Offset(-0.97f, 0.18f),
-    Offset(-0.74f, 0.69f),
-    Offset(-0.28f, 0.79f),
-    Offset(0.34f, 0.95f),
-    Offset(0.78f, 0.69f)
-)
+private val cardStars = Random(24).let { random ->
+    List(40) {
+        Offset(0.035f + random.nextFloat() * 0.93f, 0.045f + random.nextFloat() * 0.91f)
+    }
+}
+
+@Composable
+private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
+    var phaseStep by remember { mutableIntStateOf(0) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(animated, windowFocused) {
+        if (!animated || !windowFocused) return@LaunchedEffect
+
+        while (true) {
+            delay(100L)
+            phaseStep = (phaseStep + 1) % 300
+        }
+    }
+
+    // Падающая звезда: раз в 10–20 секунд короткий росчерк по фону. На паузе не появляется.
+    val shooting = remember { Animatable(1f) }
+    var shotFrom by remember { mutableStateOf(Offset.Zero) }
+    var shotAngle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(animated, windowFocused) {
+        if (!animated || !windowFocused) return@LaunchedEffect
+        while (true) {
+            delay(Random.nextLong(10_000L, 20_000L))
+            shotFrom = Offset(0.1f + Random.nextFloat() * 0.6f, 0.05f + Random.nextFloat() * 0.35f)
+            shotAngle = Math.toRadians(20.0 + Random.nextDouble() * 25.0).toFloat()
+            shooting.snapTo(0f)
+            shooting.animateTo(1f, tween(durationMillis = 900, easing = LinearOutSlowInEasing))
+        }
+    }
+
+    // Волна яркости от центра при новом круге
+    val wave = remember { Animatable(1f) }
+    var seenLap by remember { mutableIntStateOf(lap) }
+    LaunchedEffect(lap) {
+        if (lap > seenLap) {
+            wave.snapTo(0f)
+            wave.animateTo(1f, tween(durationMillis = 1400, easing = FastOutSlowInEasing))
+        }
+        seenLap = lap
+    }
+
+    return Modifier.drawBehind {
+        val count = if (size.width >= 360.dp.toPx()) cardStars.size else 25
+        val phase = phaseStep * (2 * Math.PI / 300)
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val maxDistance = center.getDistance()
+        val waveProgress = wave.value
+        val waveRadius = waveProgress * maxDistance * 1.15f
+        val waveWidth = 48.dp.toPx()
+        repeat(count) { index ->
+            val star = cardStars[index]
+            val position = Offset(star.x * size.width, star.y * size.height)
+            val larger = index % 5 == 0
+            val twinkle = if (larger) {
+                0.10f * sin(phase * (2 + index % 3) + index).toFloat()
+            } else {
+                0f
+            }
+            val boost = if (waveProgress < 1f) {
+                val d = ((position - center).getDistance() - waveRadius) / waveWidth
+                exp(-d * d) * (1f - waveProgress * 0.6f)
+            } else {
+                0f
+            }
+            val opacity = ((if (larger) 0.55f else 0.22f + (index % 4) * 0.06f) + twinkle + boost * 0.6f)
+                .coerceAtMost(1f)
+            val radius = if (larger) 1.35.dp.toPx() else 0.75.dp.toPx()
+            drawCircle(
+                color = Color(0xFFE0EAFF).copy(alpha = opacity),
+                radius = radius * (1f + boost * 0.9f),
+                center = position
+            )
+        }
+
+        val shot = shooting.value
+        if (shot < 1f) {
+            val direction = Offset(cos(shotAngle), sin(shotAngle))
+            val travel = size.width * 0.35f
+            val head = Offset(shotFrom.x * size.width, shotFrom.y * size.height) + direction * (travel * shot)
+            val tail = head - direction * (70.dp.toPx() * (1f - shot * 0.5f))
+            val fade = if (shot < 0.15f) shot / 0.15f else (1f - shot) / 0.85f
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Transparent, Color(0xFFE0EAFF).copy(alpha = 0.8f * fade)),
+                    start = tail,
+                    end = head
+                ),
+                start = tail,
+                end = head,
+                strokeWidth = 1.4.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.9f * fade),
+                radius = 1.4.dp.toPx(),
+                center = head
+            )
+        }
+    }
+}
 
 private fun orbitBallPosition(center: Offset, radius: Float, angle: Float): Offset {
     val phase = Math.toRadians(angle.toDouble())
@@ -980,7 +1108,6 @@ fun Orbit3DCountdown(
         label = "pulse"
     )
     val orbitAngle = remember { mutableFloatStateOf(0f) }
-    var starPhase by remember { mutableFloatStateOf(0f) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(canSpark, windowFocused) {
         if (!windowFocused) return@LaunchedEffect
@@ -991,7 +1118,6 @@ fun Orbit3DCountdown(
             val frame = withFrameNanos { it }
             val advance = (frame - previous) / orbitPeriodNs
             orbitAngle.floatValue = (orbitAngle.floatValue + advance * 360f) % 360f
-            if (canSpark) starPhase = (starPhase + advance) % 1f
             previous = frame
         }
     }
@@ -1053,21 +1179,6 @@ fun Orbit3DCountdown(
                 radius = radius,
                 center = Offset(cx, cy)
             )
-
-            val phase = starPhase * 2 * Math.PI
-            orbitStars.forEachIndexed { index, star ->
-                val near = index % 3 == 0
-                val drift = phase * if (near) 2 else 1
-                val angle = drift + index * 0.8
-                val amplitude = if (near) 0.10f else 0.05f
-                val x = star.x + cos(angle).toFloat() * amplitude
-                val y = star.y + sin(angle).toFloat() * amplitude * 0.65f
-                drawCircle(
-                    color = Color(0xFFCBDFFF).copy(alpha = if (near) 0.38f else 0.23f),
-                    radius = if (near) 1.35.dp.toPx() else 0.8.dp.toPx(),
-                    center = Offset(cx + x * baseRadius, cy + y * baseRadius)
-                )
-            }
 
             drawArc(
                 color = Color.White.copy(alpha = 0.12f),
@@ -1560,6 +1671,32 @@ private fun PresetEditor(
 }
 
 @Composable
+private fun RecentChip(
+    label: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(15.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (label == null) 0.35f else 1f)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                .then(if (label != null) Modifier.clickable(onClick = onClick) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            if (label != null) {
+                Text(label, fontWeight = FontWeight.SemiBold, fontSize = if (label.length > 5) 10.sp else 12.sp)
+            }
+        }
+    }
+}
+
+// Барабан выбора: выбранное число по центру, соседние уменьшаются и тускнеют —
+// третье от центра совсем мелкое, для эффекта удаления.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun WheelPickerColumn(
     label: String,
     value: Int,
@@ -1569,39 +1706,90 @@ fun WheelPickerColumn(
     pickerHeight: Dp = 140.dp,
     onValueChange: (Int) -> Unit
 ) {
+    val itemHeight = 38.dp // шаг между числами (на 15% меньше прежнего)
+    val count = range.last - range.first + 1
+    val total = count * 1000 // «бесконечная» прокрутка по кругу, как было
+    fun indexFor(v: Int, near: Int) = near - Math.floorMod(near - (v - range.first), count)
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = indexFor(value, total / 2)
+    )
+    val fling = rememberSnapFlingBehavior(lazyListState = listState)
+    val scope = rememberCoroutineScope()
+    val color = Color(textColor)
+    val sidePadding = ((pickerHeight - itemHeight) / 2).coerceAtLeast(0.dp)
+
+    fun centeredIndex(): Int? {
+        val info = listState.layoutInfo
+        val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+        return info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }?.index
+    }
+
+    // Прокрутка остановилась — сообщаем выбранное значение
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) {
+                centeredIndex()?.let { idx ->
+                    val v = range.first + idx % count
+                    if (v != value) onValueChange(v)
+                }
+            }
+        }
+    }
+    // Значение поменяли снаружи (пресет, история) — докручиваем барабан
+    LaunchedEffect(value) {
+        val current = centeredIndex() ?: return@LaunchedEffect
+        if (range.first + current % count != value && !listState.isScrollInProgress) {
+            listState.scrollToItem(indexFor(value, current + count / 2))
+        }
+    }
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        AndroidView(
-            modifier = Modifier
-                .width(pickerWidth)
-                .height(pickerHeight),
-            factory = { ctx ->
-                NumberPicker(ctx).apply {
-                    minValue = range.first
-                    maxValue = range.last
-                    this.value = value
-                    setFormatter { itemValue -> String.format("%02d", itemValue) }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        this.textColor = textColor
-                        this.textSize = 68f
-                    }
-                    setOnValueChangedListener { _, _, newVal ->
-                        onValueChange(newVal)
-                    }
-                }
-            },
-            update = { picker ->
-                if (picker.value != value) {
-                    picker.value = value
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    picker.textColor = textColor
+        LazyColumn(
+            state = listState,
+            flingBehavior = fling,
+            contentPadding = PaddingValues(vertical = sidePadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(pickerWidth).height(pickerHeight)
+        ) {
+            items(total) { index ->
+                val itemValue = range.first + index % count
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(itemHeight)
+                        .clickable { scope.launch { listState.animateScrollToItem(index) } }
+                        .graphicsLayer {
+                            val info = listState.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                            val distance = if (item == null) 3f
+                                else kotlin.math.abs(item.offset + item.size / 2f - center) / item.size
+                            // 0 → крупно; 1 → 0.62; 2 → 0.5; 3 → 0.34
+                            val scale = when {
+                                distance <= 1f -> 1f - 0.38f * distance
+                                distance <= 2f -> 0.62f - 0.12f * (distance - 1f)
+                                else -> (0.5f - 0.16f * (distance - 2f)).coerceAtLeast(0.3f)
+                            }
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (1f - 0.3f * distance).coerceIn(0.12f, 1f)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = String.format("%02d", itemValue),
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = color,
+                        maxLines = 1
+                    )
                 }
             }
-        )
+        }
     }
 }

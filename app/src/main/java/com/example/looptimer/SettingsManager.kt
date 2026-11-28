@@ -42,6 +42,17 @@ class SettingsManager(context: Context) {
         prefs.edit().putInt("preset_seconds_$index", seconds.coerceIn(1, 86399)).apply()
     }
 
+    // Последние 4 запущенных интервала: самый свежий первым
+    fun getRecentSeconds(): List<Int> =
+        prefs.getString("recent_seconds", "").orEmpty()
+            .split(',').mapNotNull { it.toIntOrNull() }.filter { it in 1..86399 }.take(4)
+
+    fun addRecentSeconds(seconds: Int): List<Int> {
+        val updated = (listOf(seconds) + getRecentSeconds().filter { it != seconds }).take(4)
+        prefs.edit().putString("recent_seconds", updated.joinToString(",")).apply()
+        return updated
+    }
+
     var languageOverride: AppLanguage?
         get() = prefs.getString("language", null)?.let { AppLanguage.fromCode(it) }
         set(value) = prefs.edit().putString("language", value?.code).apply()
