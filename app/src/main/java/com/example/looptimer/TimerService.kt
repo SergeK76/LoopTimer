@@ -22,6 +22,8 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,7 @@ import kotlinx.coroutines.withContext
 data class TimerUiState(
     val isRunning: Boolean = false,
     val isWaitingOk: Boolean = false,
+    val isPaused: Boolean = false,
     val lapCount: Int = 1,
     val totalIntervalMillis: Long = 0L,
     val remainingMillis: Long = 0L,
@@ -61,6 +64,7 @@ class TimerService : Service() {
     private var sessionStartElapsed: Long = 0L
     private var accumulatedPausedMillis: Long = 0L
     private var waitingStartElapsed: Long = 0L
+    private var pausedAtElapsed: Long? = null
     private var currentLap: Int = 1
     private var isWaitingOk: Boolean = false
 
@@ -83,6 +87,8 @@ class TimerService : Service() {
             ACTION_OK -> {
                 confirmNextLap()
             }
+            ACTION_PAUSE -> pauseSession()
+            ACTION_RESUME -> resumeSession()
             ACTION_STOP -> {
                 stopSession()
             }
@@ -112,6 +118,7 @@ class TimerService : Service() {
         sessionStartElapsed = now
         accumulatedPausedMillis = 0L
         waitingStartElapsed = 0L
+        pausedAtElapsed = null
 
         acquireWakeLock()
         startForeground(NOTIFICATION_ID, buildNotification(durationMs))
@@ -148,7 +155,46 @@ class TimerService : Service() {
             remainingMillis = intervalMillis
         )
         updateNotification(intervalMillis)
+        startTicker()
     }
+
+    private fun pauseSession() {
+        if (!_state.value.isRunning || isWaitingOk || pausedAtElapsed != null) return
+
+        val now = SystemClock.elapsedRealtime()
+        val lapEndElapsed = lapStartElapsed + intervalMillis
+        if (now >= lapEndElapsed) {
+            tickerJob?.cancel()
+            enterWaitingOkState(lapEndElapsed, activeElapsedAt(lapEndElapsed))
+            return
+        }
+
+        pausedAtElapsed = now
+        tickerJob?.cancel()
+        releaseWakeLock()
+        val remaining = lapEndElapsed - now
+        _state.value = _state.value.copy(
+            isPaused = true,
+            remainingMillis = remaining,
+            totalElapsedMillis = activeElapsedAt(now)
+        )
+        updateNotification(remaining)
+    }
+
+    private fun resumeSession() {
+        val pausedAt = pausedAtElapsed ?: return
+        val pauseDuration = SystemClock.elapsedRealtime() - pausedAt
+        pausedAtElapsed = null
+        lapStartElapsed += pauseDuration
+        accumulatedPausedMillis += pauseDuration
+        _state.value = _state.value.copy(isPaused = false)
+        acquireWakeLock()
+        updateNotification(_state.value.remainingMillis)
+        startTicker()
+    }
+
+    private fun activeElapsedAt(now: Long): Long =
+        (now - sessionStartElapsed - accumulatedPausedMillis).coerceAtLeast(0L)
 
     private fun stopSession() {
         tickerJob?.cancel()
@@ -156,6 +202,7 @@ class TimerService : Service() {
         releaseWakeLock()
 
         isWaitingOk = false
+        pausedAtElapsed = null
         currentLap = 1
         _state.value = TimerUiState()
 
@@ -173,36 +220,17 @@ class TimerService : Service() {
         tickerJob = serviceScope.launch {
             while (isActive) {
                 val now = SystemClock.elapsedRealtime()
-                val totalElapsed = (now - sessionStartElapsed - accumulatedPausedMillis).coerceAtLeast(0L)
-
-                if (!isWaitingOk) {
-                    val elapsedInLap = (now - lapStartElapsed).coerceAtLeast(0L)
-                    val remaining = (intervalMillis - elapsedInLap).coerceAtLeast(0L)
-
-                    _state.value = _state.value.copy(
-                        isRunning = true,
-                        isWaitingOk = false,
-                        lapCount = currentLap,
-                        totalIntervalMillis = intervalMillis,
-                        remainingMillis = remaining,
-                        totalElapsedMillis = totalElapsed
-                    )
-
-                    if (remaining <= 0L) {
-                        enterWaitingOkState(now, totalElapsed)
-                    } else {
-                        updateNotification(remaining)
-                    }
-                } else {
-                    _state.value = _state.value.copy(
-                        isRunning = true,
-                        isWaitingOk = true,
-                        lapCount = currentLap,
-                        totalIntervalMillis = intervalMillis,
-                        remainingMillis = 0L,
-                        totalElapsedMillis = totalElapsed
-                    )
+                val lapEndElapsed = lapStartElapsed + intervalMillis
+                val remaining = lapEndElapsed - now
+                if (remaining <= 0L) {
+                    enterWaitingOkState(lapEndElapsed, activeElapsedAt(lapEndElapsed))
+                    break
                 }
+
+                _state.value = _state.value.copy(
+                    remainingMillis = remaining,
+                    totalElapsedMillis = activeElapsedAt(now)
+                )
 
                 delay(200L)
             }
@@ -414,56 +442,55 @@ class TimerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(this, TimerService::class.java).apply {
-            action = ACTION_STOP
+        val strings = settings.getStrings()
+        val paused = pausedAtElapsed != null
+        val countingDown = !isWaitingOk && !paused
+        val lap = "${strings.lapPrefix}$currentLap"
+        val status = when {
+            isWaitingOk -> "$lap • ${strings.lapEndedStatus}"
+            paused -> "$lap • ${strings.pausedStatus}"
+            else -> lap
         }
-        val stopPendingIntent = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val okIntent = Intent(this, TimerService::class.java).apply {
-            action = ACTION_OK
+        val (action, icon, label) = when {
+            isWaitingOk -> Triple(ACTION_OK, R.drawable.ic_notification_ok, strings.okButton)
+            paused -> Triple(ACTION_RESUME, R.drawable.ic_notification_resume, strings.resumeButton)
+            else -> Triple(ACTION_PAUSE, R.drawable.ic_notification_pause, strings.pauseButton)
         }
-        val okPendingIntent = PendingIntent.getService(
-            this,
-            2,
-            okIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val totalSeconds = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-        val formattedTime = if (hours > 0L) {
-            String.format("%02d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format("%02d:%02d", minutes, seconds)
-        }
-
-        val contentText = if (isWaitingOk) {
-            "${Strings.get(settings.language, "waiting_ok")} • #${currentLap}"
-        } else {
-            "$formattedTime • #${currentLap}"
+        val displayTime = formatDuration(((remainingMs + 999L) / 1000L) * 1000L)
+        val content = RemoteViews(packageName, R.layout.notification_timer).apply {
+            setViewVisibility(R.id.notification_countdown, if (countingDown) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.notification_fixed_time, if (countingDown) View.GONE else View.VISIBLE)
+            if (countingDown) {
+                setChronometerCountDown(R.id.notification_countdown, true)
+                setChronometer(R.id.notification_countdown, lapStartElapsed + intervalMillis, null, true)
+            } else {
+                setChronometer(R.id.notification_countdown, SystemClock.elapsedRealtime(), null, false)
+                setTextViewText(R.id.notification_fixed_time, displayTime)
+            }
+            setTextViewText(R.id.notification_lap_status, status)
+            setImageViewResource(R.id.notification_primary, icon)
+            setContentDescription(R.id.notification_primary, label)
+            setOnClickPendingIntent(R.id.notification_primary, notificationAction(action))
+            setContentDescription(R.id.notification_stop, strings.stopButton)
+            setOnClickPendingIntent(R.id.notification_stop, notificationAction(ACTION_STOP))
         }
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_3d_fg)
-            .setContentTitle(Strings.get(settings.language, "app_name"))
-            .setContentText(contentText)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_timer)
+            .setContentText(if (countingDown) status else "$displayTime • $status")
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(content)
+            .setCustomBigContentView(content)
+            .build()
+    }
 
-        if (isWaitingOk) {
-            builder.addAction(0, Strings.get(settings.language, "ok"), okPendingIntent)
-        }
-        builder.addAction(0, Strings.get(settings.language, "stop"), stopPendingIntent)
-
-        return builder.build()
+    private fun notificationAction(action: String): PendingIntent {
+        val intent = Intent(this, TimerService::class.java).setAction(action)
+        return PendingIntent.getService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun updateNotification(remainingMs: Long) {
@@ -474,6 +501,8 @@ class TimerService : Service() {
     companion object {
         const val ACTION_START = "com.example.looptimer.action.START"
         const val ACTION_OK = "com.example.looptimer.action.OK"
+        const val ACTION_PAUSE = "com.example.looptimer.action.PAUSE"
+        const val ACTION_RESUME = "com.example.looptimer.action.RESUME"
         const val ACTION_STOP = "com.example.looptimer.action.STOP"
         const val EXTRA_INTERVAL_MS = "com.example.looptimer.extra.INTERVAL_MS"
 

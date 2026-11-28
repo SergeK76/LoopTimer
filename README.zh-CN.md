@@ -1,0 +1,46 @@
+[English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [**简体中文**](README.zh-CN.md) · [हिन्दी](README.hi.md) · [Italiano](README.it.md)
+
+# LoopTimer
+
+一款简洁的 Android 循环间隔计时器，支持每轮确认、重复提醒，以及 3D 轨道或经典倒计时显示。
+
+## 功能
+
+* **确认每一轮：**计时到 `00:00` 后会等待并重复提醒，直到你在应用或通知中点击**确定**。点击**停止**可结束本次计时。
+* **设置间隔：**通过滚轮选择小时（`00–23`）、分钟（`00–59`）和秒（`00–59`），也可使用预设值。
+* **查看计时状态：**显示当前轮次、等待确认状态和累计用时。
+* **选择提醒声音：**可试听系统闹钟、通知和铃声，也可选择设备中的音频文件。
+* **振动和闪光灯：**可为提醒启用振动或相机闪光灯，也可测试振动。
+* **屏幕控制：**提醒开始时唤醒屏幕，或在计时期间保持屏幕常亮。
+* **切换显示和主题：**选择 3D 轨道或经典数字，以及浅色或深色主题。
+* **支持 9 种语言：**英语、俄语、西班牙语、葡萄牙语、德语、法语、简体中文、印地语和意大利语。
+* **后台计时：**前台服务和 WakeLock 可在屏幕锁定时保持计时运行。
+
+## 在本地构建 APK
+
+需要 JDK 17、Android SDK Platform 34 和 Build Tools 34.0.0。可通过 Android Studio 安装 Android SDK。首次运行时，Gradle Wrapper 会下载 Gradle 8.7。如果 Gradle 找不到 Android SDK，请在项目根目录的 `local.properties` 中设置 SDK 路径（`sdk.dir=/path/to/Android/Sdk`）。此本地文件已加入 Git 忽略列表。
+
+在项目根目录运行：
+
+* macOS / Linux：`./gradlew assembleDebug`
+* Windows：`gradlew.bat assembleDebug`
+
+APK 将生成在 `app/build/outputs/apk/debug/app-debug.apk`。
+上述本地构建用于开发。要构建与 GitHub Actions 签名一致的更新，请使用 `assembleRelease`，并在 `~/.android/looptimer/` 中配置项目签名密钥。
+
+## 从 GitHub Actions 下载 APK
+
+更新 `main` 分支时，GitHub 会自动构建。已发布的 APK 可在 [Releases](https://github.com/SergeK76/LoopTimer/releases) 下载。手动构建步骤如下：
+
+1. 打开仓库的 **Actions** 标签页，选择 **Build Android APK**。
+2. 点击 **Run workflow**，选择 `main` 分支并启动构建。
+3. 构建成功后，下载 **LoopTimer-APK** artifact，其中包含 `app-release.apk`。
+4. 在 Android 设备上解压并安装 APK。系统可能会要求允许从该来源安装应用。
+5. 为了让计时器在后台更可靠地运行，请允许通知，并将 LoopTimer 的电池使用设置为**不受限制**。
+
+## 项目结构
+
+* `app/src/main/java/com/example/looptimer/` — 应用界面、计时服务、设置和语言文本。
+* `app/src/main/res/` — Android 资源和应用图标。
+* `gradle/wrapper/`、`gradlew` 和 `gradlew.bat` — Gradle Wrapper。
+* `.github/workflows/build_apk.yml` — 构建并发布 APK 的 workflow。

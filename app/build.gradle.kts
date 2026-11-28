@@ -11,31 +11,26 @@ android {
         applicationId = "com.example.looptimer"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {
-        create("persistent") {
-            val keystoreFile = rootProject.file("keystore.jks")
-            if (keystoreFile.exists()) {
-                storeFile = keystoreFile
-                storePassword = System.getenv("KEY_STORE_PASSWORD")
-                keyAlias = System.getenv("ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
-            }
+        create("distribution") {
+            val signingDir = file("${System.getProperty("user.home")}/.android/looptimer")
+            val password = signingDir.resolve("password").takeIf { it.isFile }?.readText()?.trim()
+            storeFile = signingDir.resolve("release.p12")
+            storeType = "PKCS12"
+            storePassword = password
+            keyAlias = "looptimer"
+            keyPassword = password
         }
     }
 
     buildTypes {
-        getByName("debug") {
-            val keystoreFile = rootProject.file("keystore.jks")
-            if (keystoreFile.exists()) {
-                signingConfig = signingConfigs.getByName("persistent")
-            }
-        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("distribution")
         }
     }
     compileOptions {

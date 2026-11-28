@@ -1,15 +1,32 @@
 name: Build Android APK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.name }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      - name: Read app version
+        id: version
+        run: |
+          version=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Expected a release version such as 1.2 or 1.2.1."
+            exit 1
+          fi
+          echo "name=$version" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -17,22 +34,66 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install Gradle 8.7
+      - name: Build signed APK
+        env:
+          LOOPTIMER_KEYSTORE_BASE64: ${{ secrets.LOOPTIMER_KEYSTORE_BASE64 }}
+          LOOPTIMER_KEYSTORE_PASSWORD: ${{ secrets.LOOPTIMER_KEYSTORE_PASSWORD }}
         run: |
-          curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o gradle.zip
-          unzip -q gradle.zip -d /opt/gradle
-          echo "/opt/gradle/gradle-8.7/bin" >> $GITHUB_PATH
-
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Rename APK for artifact
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/LoopTimer_v1-0.apk
+          set -euo pipefail
+          test -n "$LOOPTIMER_KEYSTORE_BASE64"
+          test -n "$LOOPTIMER_KEYSTORE_PASSWORD"
+          umask 077
+          signing_dir="$HOME/.android/looptimer"
+          mkdir -p "$signing_dir"
+          printf '%s' "$LOOPTIMER_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.p12"
+          printf '%s' "$LOOPTIMER_KEYSTORE_PASSWORD" > "$signing_dir/password"
+          ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v5
         with:
           name: LoopTimer-APK
-          path: dist/LoopTimer_v1-0.apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: looptimer-release-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v5
+        with:
+          name: LoopTimer-APK
+          path: release
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$APP_VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            exit 0
+          fi
+
+          tag_refs=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/$tag" "refs/tags/$tag^{}")
+          tag_commit=$(awk '/\^\{\}$/ { peeled = $1 } !/\^\{\}$/ { direct = $1 } END { print (peeled ? peeled : direct) }' <<< "$tag_refs")
+          if [[ -n "$tag_commit" && "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag already points to a different commit."
+            exit 1
+          fi
+
+          asset="release/LoopTimer-$tag.apk"
+          mv release/app-release.apk "$asset"
+          gh release create "$tag" "$asset" \
+            --target "$GITHUB_SHA" --title "LoopTimer $APP_VERSION" --generate-notes

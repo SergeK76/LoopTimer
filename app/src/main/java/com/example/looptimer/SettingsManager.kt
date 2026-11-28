@@ -1,6 +1,7 @@
 package com.example.looptimer
 
 import android.content.Context
+import android.content.res.Resources
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -8,6 +9,12 @@ import android.provider.OpenableColumns
 enum class DisplayMode {
     CLASSIC,
     ORBIT_3D
+}
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
 }
 
 class SettingsManager(context: Context) {
@@ -26,9 +33,13 @@ class SettingsManager(context: Context) {
         get() = prefs.getInt("seconds", 0)
         set(value) = prefs.edit().putInt("seconds", value.coerceIn(0, 59)).apply()
 
-    var language: AppLanguage
-        get() = AppLanguage.fromCode(prefs.getString("language", AppLanguage.RU.code))
-        set(value) = prefs.edit().putString("language", value.code).apply()
+    var languageOverride: AppLanguage?
+        get() = prefs.getString("language", null)?.let { AppLanguage.fromCode(it) }
+        set(value) = prefs.edit().putString("language", value?.code).apply()
+
+    val language: AppLanguage
+        get() = languageOverride
+            ?: AppLanguage.fromCode(Resources.getSystem().configuration.locales[0].language)
 
     var vibrateEnabled: Boolean
         get() = prefs.getBoolean("vibrate_enabled", true)
@@ -46,9 +57,16 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("wake_on_alert", true)
         set(value) = prefs.edit().putBoolean("wake_on_alert", value).apply()
 
-    var isDarkTheme: Boolean
-        get() = prefs.getBoolean("is_dark_theme", true)
-        set(value) = prefs.edit().putBoolean("is_dark_theme", value).apply()
+    var themeMode: ThemeMode
+        get() {
+            val savedMode = prefs.getString("theme_mode", null)
+            return ThemeMode.entries.firstOrNull { it.name == savedMode } ?: when {
+                !prefs.contains("is_dark_theme") -> ThemeMode.SYSTEM
+                prefs.getBoolean("is_dark_theme", true) -> ThemeMode.DARK
+                else -> ThemeMode.LIGHT
+            }
+        }
+        set(value) = prefs.edit().putString("theme_mode", value.name).apply()
 
     var displayMode: DisplayMode
         get() = try {
