@@ -33,9 +33,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +49,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,7 +65,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -71,10 +77,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,7 +107,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -112,6 +115,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toArgb
@@ -126,6 +130,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -243,6 +248,8 @@ fun LoopTimerScreen(
     var showSoundSheet by remember { mutableStateOf(false) }
     var showStopDialog by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var presetSeconds by remember { mutableStateOf(DEFAULT_PRESETS.indices.map(settings::getPresetSeconds)) }
+    var editingPreset by rememberSaveable { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(currentLanguage, settings.ringtoneUri, settings.customRingtoneTitle) {
         ringtoneTitle = settings.getRingtoneTitle(context, strings)
@@ -295,15 +302,20 @@ fun LoopTimerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                PresetChip(label = "15m", modifier = Modifier.weight(1f)) { applyTime(0, 15, 0) }
-                PresetChip(label = "30m", modifier = Modifier.weight(1f)) { applyTime(0, 30, 0) }
-                PresetChip(label = "45m", modifier = Modifier.weight(1f)) { applyTime(0, 45, 0) }
-                PresetChip(label = "1h", modifier = Modifier.weight(1f)) { applyTime(1, 0, 0) }
+                presetSeconds.forEachIndexed { index, duration ->
+                    PresetChip(
+                        label = formatDuration(duration * 1000L),
+                        editLabel = strings.editPreset,
+                        modifier = Modifier.weight(1f),
+                        onClick = { applyTime(duration / 3600, duration / 60 % 60, duration % 60) },
+                        onEdit = { editingPreset = index }
+                    )
+                }
             }
         }
     }
 
-    val timerCard: @Composable (Dp, Boolean, TextUnit) -> Unit = { orbitDiameter, wide, digitSize ->
+    val timerCard: @Composable (Dp, Boolean, TextUnit, Dp) -> Unit = { orbitDiameter, wide, digitSize, pickerHeight ->
         val cardPadding = if (wide) 12.dp else 20.dp
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -411,6 +423,7 @@ fun LoopTimerScreen(
                             value = hours,
                             range = 0..23,
                             textColor = MaterialTheme.colorScheme.onSurface.toArgb(),
+                            pickerHeight = pickerHeight,
                             onValueChange = { newVal ->
                                 hours = newVal
                                 settings.hours = newVal
@@ -422,6 +435,7 @@ fun LoopTimerScreen(
                             value = minutes,
                             range = 0..59,
                             textColor = MaterialTheme.colorScheme.onSurface.toArgb(),
+                            pickerHeight = pickerHeight,
                             onValueChange = { newVal ->
                                 minutes = newVal
                                 settings.minutes = newVal
@@ -433,6 +447,7 @@ fun LoopTimerScreen(
                             value = seconds,
                             range = 0..59,
                             textColor = MaterialTheme.colorScheme.onSurface.toArgb(),
+                            pickerHeight = pickerHeight,
                             onValueChange = { newVal ->
                                 seconds = newVal
                                 settings.seconds = newVal
@@ -551,6 +566,7 @@ fun LoopTimerScreen(
                 SettingsSectionLabel(strings.appearanceSection)
                 SettingsChoice(
                     label = strings.themeLabel,
+                    icon = Icons.Default.Palette,
                     options = listOf(strings.systemDefault, strings.lightTheme, strings.darkTheme),
                     selected = themeMode.ordinal,
                     enabled = !isWaitingForConfirmation,
@@ -682,6 +698,7 @@ fun LoopTimerScreen(
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsChoice(
                     label = strings.languageLabel,
+                    icon = Icons.Default.Language,
                     options = listOf(strings.systemDefault) + AppLanguage.entries.map { it.nativeName },
                     selected = languageOverride?.let { it.ordinal + 1 } ?: 0,
                     enabled = !isWaitingForConfirmation,
@@ -745,7 +762,7 @@ fun LoopTimerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(modifier = Modifier.weight(1f)) {
-                            timerCard(orbitDiameter, true, digitSize)
+                            timerCard(orbitDiameter, true, digitSize, 140.dp)
                         }
                         Box(
                             modifier = Modifier.weight(1f),
@@ -762,21 +779,35 @@ fun LoopTimerScreen(
                         }
                     }
                 } else {
+                    val pickerHeight = (maxHeight * 0.38f).coerceIn(140.dp, 240.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(top = 2.dp, bottom = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                        verticalArrangement = if (timerState.isRunning) Arrangement.spacedBy(18.dp)
+                            else Arrangement.SpaceEvenly
                     ) {
                         presets()
-                        timerCard(264.dp, false, 36.sp)
+                        timerCard(264.dp, false, 36.sp, pickerHeight)
                         timerControls()
                     }
                 }
             }
         }
+    }
+
+    editingPreset?.takeUnless { timerState.isRunning }?.let { index ->
+        PresetEditor(
+            initialSeconds = presetSeconds[index],
+            onDismiss = { editingPreset = null },
+            onSave = { duration ->
+                settings.setPresetSeconds(index, duration)
+                presetSeconds = presetSeconds.toMutableList().also { it[index] = duration }
+                editingPreset = null
+            }
+        )
     }
 
     if (showStopDialog) {
@@ -834,34 +865,66 @@ private fun SettingsSectionLabel(text: String) {
 @Composable
 private fun SettingsChoice(
     label: String,
+    icon: ImageVector,
     options: List<String>,
     selected: Int,
     enabled: Boolean,
     onSelect: (Int) -> Unit
 ) {
     var expanded by remember(enabled) { mutableStateOf(false) }
-
-    Box {
-        ListItem(
-            headlineContent = { Text(label) },
-            supportingContent = { Text(options[selected]) },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(enabled = enabled) { expanded = true }
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    trailingIcon = {
-                        if (index == selected) {
-                            Icon(Icons.Default.Check, contentDescription = null)
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(index)
+    ListItem(
+        headlineContent = { Text(label) },
+        supportingContent = { Text(options[selected]) },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+        modifier = Modifier.clickable(enabled = enabled) { expanded = true }
+    )
+    if (expanded) {
+        Dialog(onDismissRequest = { expanded = false }) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp,
+                shadowElevation = 16.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(label, style = MaterialTheme.typography.headlineSmall)
                     }
-                )
+                    val listHeight = LocalConfiguration.current.screenHeightDp.dp * 0.60f
+                    Column(
+                        modifier = Modifier.heightIn(max = listHeight).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        options.forEachIndexed { index, option ->
+                            Surface(
+                                onClick = {
+                                    expanded = false
+                                    onSelect(index)
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (index == selected) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surface
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(option, modifier = Modifier.weight(1f))
+                                    if (index == selected) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -916,25 +979,20 @@ fun Orbit3DCountdown(
         ),
         label = "pulse"
     )
-    val orbitAngle = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitAngle"
-    )
+    val orbitAngle = remember { mutableFloatStateOf(0f) }
     var starPhase by remember { mutableFloatStateOf(0f) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(canSpark, windowFocused, orbitAngle) {
-        if (!canSpark || !windowFocused) return@LaunchedEffect
+    LaunchedEffect(canSpark, windowFocused) {
+        if (!windowFocused) return@LaunchedEffect
 
-        var previous = orbitAngle.value
-        snapshotFlow { orbitAngle.value }.collect { angle ->
-            val advance = (angle - previous + 360f) % 360f
-            starPhase = (starPhase + advance / 360f) % 1f
-            previous = angle
+        val orbitPeriodNs = if (canSpark) 8_000_000_000f else 32_000_000_000f
+        var previous = withFrameNanos { it }
+        while (true) {
+            val frame = withFrameNanos { it }
+            val advance = (frame - previous) / orbitPeriodNs
+            orbitAngle.floatValue = (orbitAngle.floatValue + advance * 360f) % 360f
+            if (canSpark) starPhase = (starPhase + advance) % 1f
+            previous = frame
         }
     }
 
@@ -962,7 +1020,7 @@ fun Orbit3DCountdown(
                             sparkProgress.snapTo(0f)
                             sparkProgress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(380, easing = LinearOutSlowInEasing)
+                                animationSpec = tween(570, easing = LinearOutSlowInEasing)
                             )
                         }
                     }
@@ -1048,7 +1106,7 @@ fun Orbit3DCountdown(
             val burst = sparkProgress.value
             if (canSpark && burst < 1f) {
                 val fade = 1f - burst
-                val reach = 4.dp.toPx() + burst * 18.dp.toPx()
+                val reach = 8.dp.toPx() + burst * 36.dp.toPx()
                 repeat(8) { index ->
                     val angle = index * Math.PI / 4
                     val direction = Offset(cos(angle).toFloat(), sin(angle).toFloat())
@@ -1442,21 +1500,62 @@ private fun vibrateTestPulse(context: Context) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PresetChip(
+private fun PresetChip(
     label: String,
+    editLabel: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onEdit: () -> Unit
 ) {
-    FilterChip(
-        selected = false,
-        onClick = onClick,
-        label = {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(label, fontWeight = FontWeight.SemiBold)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(15.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(
+                onLongClickLabel = editLabel,
+                onLongClick = onEdit,
+                onClick = onClick
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = if (label.length > 5) 10.sp else 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun PresetEditor(
+    initialSeconds: Int,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    var hours by rememberSaveable { mutableIntStateOf(initialSeconds / 3600) }
+    var minutes by rememberSaveable { mutableIntStateOf(initialSeconds / 60 % 60) }
+    var seconds by rememberSaveable { mutableIntStateOf(initialSeconds % 60) }
+    val duration = hours * 3600 + minutes * 60 + seconds
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.editPreset) },
+        text = {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                WheelPickerColumn(strings.hours, hours, 0..23, textColor, pickerWidth = 60.dp) { hours = it }
+                WheelPickerColumn(strings.minutes, minutes, 0..59, textColor, pickerWidth = 60.dp) { minutes = it }
+                WheelPickerColumn(strings.seconds, seconds, 0..59, textColor, pickerWidth = 60.dp) { seconds = it }
             }
         },
-        modifier = modifier
+        confirmButton = {
+            TextButton(enabled = duration > 0, onClick = { onSave(duration) }) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
     )
 }
 
@@ -1466,6 +1565,8 @@ fun WheelPickerColumn(
     value: Int,
     range: IntRange,
     textColor: Int,
+    pickerWidth: Dp = 76.dp,
+    pickerHeight: Dp = 140.dp,
     onValueChange: (Int) -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1476,8 +1577,8 @@ fun WheelPickerColumn(
         )
         AndroidView(
             modifier = Modifier
-                .width(76.dp)
-                .height(140.dp),
+                .width(pickerWidth)
+                .height(pickerHeight),
             factory = { ctx ->
                 NumberPicker(ctx).apply {
                     minValue = range.first

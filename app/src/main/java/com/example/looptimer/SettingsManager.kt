@@ -17,6 +17,8 @@ enum class ThemeMode {
     DARK
 }
 
+val DEFAULT_PRESETS = listOf(900, 1800, 2700, 3600)
+
 class SettingsManager(context: Context) {
     private val prefs = context.getSharedPreferences("loop_timer_prefs", Context.MODE_PRIVATE)
     private val appContext = context.applicationContext
@@ -32,6 +34,13 @@ class SettingsManager(context: Context) {
     var seconds: Int
         get() = prefs.getInt("seconds", 0)
         set(value) = prefs.edit().putInt("seconds", value.coerceIn(0, 59)).apply()
+
+    fun getPresetSeconds(index: Int): Int =
+        prefs.getInt("preset_seconds_$index", DEFAULT_PRESETS[index]).coerceIn(1, 86399)
+
+    fun setPresetSeconds(index: Int, seconds: Int) {
+        prefs.edit().putInt("preset_seconds_$index", seconds.coerceIn(1, 86399)).apply()
+    }
 
     var languageOverride: AppLanguage?
         get() = prefs.getString("language", null)?.let { AppLanguage.fromCode(it) }
