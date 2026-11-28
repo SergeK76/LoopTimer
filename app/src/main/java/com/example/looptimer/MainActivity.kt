@@ -97,12 +97,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -116,6 +118,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -865,6 +868,18 @@ private fun SettingsChoice(
 }
 
 private const val ORBIT_TILT_DEGREES = -18f
+private val orbitStars = listOf(
+    Offset(-0.83f, -0.77f),
+    Offset(-0.32f, -0.74f),
+    Offset(0.29f, -0.91f),
+    Offset(0.78f, -0.82f),
+    Offset(0.94f, -0.37f),
+    Offset(-0.97f, 0.18f),
+    Offset(-0.74f, 0.69f),
+    Offset(-0.28f, 0.79f),
+    Offset(0.34f, 0.95f),
+    Offset(0.78f, 0.69f)
+)
 
 private fun orbitBallPosition(center: Offset, radius: Float, angle: Float): Offset {
     val phase = Math.toRadians(angle.toDouble())
@@ -910,6 +925,18 @@ fun Orbit3DCountdown(
         ),
         label = "orbitAngle"
     )
+    var starPhase by remember { mutableFloatStateOf(0f) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(canSpark, windowFocused, orbitAngle) {
+        if (!canSpark || !windowFocused) return@LaunchedEffect
+
+        var previous = orbitAngle.value
+        snapshotFlow { orbitAngle.value }.collect { angle ->
+            val advance = (angle - previous + 360f) % 360f
+            starPhase = (starPhase + advance / 360f) % 1f
+            previous = angle
+        }
+    }
 
     val primaryColor = if (isWaitingOk) Color(0xFFEF4444) else Color(0xFF38BDF8)
     val secondaryColor = if (isWaitingOk) Color(0xFFF97316) else Color(0xFF34D399)
@@ -946,7 +973,8 @@ fun Orbit3DCountdown(
             val h = size.height
             val cx = w / 2f
             val cy = h / 2f + 6f
-            val radius = (minOf(w, h) * 0.38f) * (if (isWaitingOk) pulse else 1f)
+            val baseRadius = minOf(w, h) * 0.38f
+            val radius = baseRadius * (if (isWaitingOk) pulse else 1f)
 
             drawOval(
                 color = Color.Black.copy(alpha = 0.35f),
@@ -967,6 +995,21 @@ fun Orbit3DCountdown(
                 radius = radius,
                 center = Offset(cx, cy)
             )
+
+            val phase = starPhase * 2 * Math.PI
+            orbitStars.forEachIndexed { index, star ->
+                val near = index % 3 == 0
+                val drift = phase * if (near) 2 else 1
+                val angle = drift + index * 0.8
+                val amplitude = if (near) 0.10f else 0.05f
+                val x = star.x + cos(angle).toFloat() * amplitude
+                val y = star.y + sin(angle).toFloat() * amplitude * 0.65f
+                drawCircle(
+                    color = Color(0xFFCBDFFF).copy(alpha = if (near) 0.38f else 0.23f),
+                    radius = if (near) 1.35.dp.toPx() else 0.8.dp.toPx(),
+                    center = Offset(cx + x * baseRadius, cy + y * baseRadius)
+                )
+            }
 
             drawArc(
                 color = Color.White.copy(alpha = 0.12f),
@@ -1028,10 +1071,11 @@ fun Orbit3DCountdown(
             Text(
                 text = lapText,
                 style = MaterialTheme.typography.labelSmall,
+                fontSize = 13.sp,
                 color = primaryColor,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = remainingText,
                 fontSize = digitSize,

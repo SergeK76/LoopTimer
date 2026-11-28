@@ -57,6 +57,7 @@
         android:id="@+id/notification_stop"
         android:layout_width="48dp"
         android:layout_height="48dp"
+        android:layout_marginStart="8dp"
         android:background="@drawable/bg_notification_stop"
         android:scaleType="center"
         android:src="@drawable/ic_notification_stop" />
