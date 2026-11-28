@@ -97,13 +97,16 @@ class SettingsManager(context: Context) {
         set(value) = prefs.edit().putString("display_mode", value.name).apply()
 
     var ringtoneUri: String?
-        get() = if (prefs.contains("ringtone_uri")) {
-            prefs.getString("ringtone_uri", null)
-        } else {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString()
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
-        }
-        set(value) = prefs.edit().putString("ringtone_uri", value).apply()
+        // Пустое значение осталось от старой строки «Без звука» — тогда берём стандартный будильник
+        get() = prefs.getString("ringtone_uri", null)?.takeIf { it.isNotBlank() }
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString()
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
+        set(value) = prefs.edit().putString("ringtone_uri", value ?: "").apply()
+
+    // Выключатель звука. Если раньше была выбрана «Без звука» — звук считается выключенным.
+    var soundEnabled: Boolean
+        get() = prefs.getBoolean("sound_enabled", prefs.getString("ringtone_uri", null) != "")
+        set(value) = prefs.edit().putBoolean("sound_enabled", value).apply()
 
     var customRingtoneTitle: String?
         get() = prefs.getString("custom_ringtone_title", null)
@@ -113,7 +116,8 @@ class SettingsManager(context: Context) {
 
     fun getRingtoneTitle(context: Context = appContext, strings: AppStrings = getStrings()): String {
         val uriStr = ringtoneUri ?: return strings.noSound
-        if (!customRingtoneTitle.isNullOrBlank()) {
+        val legacySilent = prefs.getString("ringtone_uri", null) == ""
+        if (!customRingtoneTitle.isNullOrBlank() && !legacySilent) {
             return customRingtoneTitle!!
         }
         return try {

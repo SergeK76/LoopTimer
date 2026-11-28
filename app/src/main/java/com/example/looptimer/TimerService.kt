@@ -34,9 +34,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class TimerUiState(
     val isRunning: Boolean = false,
@@ -232,7 +234,14 @@ class TimerService : Service() {
                     totalElapsedMillis = activeElapsedAt(now)
                 )
 
-                delay(200L)
+                if (uiVisible.value) {
+                    delay(200L)
+                } else {
+                    // Экран приложения не виден — не пересчитываем 5 раз в секунду,
+                    // а спим до конца круга. Шторка тикает сама (Chronometer).
+                    // Если приложение откроют раньше — просыпаемся сразу.
+                    withTimeoutOrNull(remaining) { uiVisible.first { it } }
+                }
             }
         }
     }
@@ -260,7 +269,7 @@ class TimerService : Service() {
         }
 
         val uriStr = settings.ringtoneUri
-        if (!uriStr.isNullOrBlank()) {
+        if (settings.soundEnabled && !uriStr.isNullOrBlank()) {
             val uri = Uri.parse(uriStr)
             try {
                 val mp = MediaPlayer().apply {
@@ -511,5 +520,12 @@ class TimerService : Service() {
 
         private val _state = MutableStateFlow(TimerUiState())
         val state: StateFlow<TimerUiState> = _state.asStateFlow()
+
+        // Виден ли сейчас экран приложения: от этого зависит, как часто обновлять отсчёт
+        private val uiVisible = MutableStateFlow(false)
+
+        fun setUiVisible(visible: Boolean) {
+            uiVisible.value = visible
+        }
     }
 }
