@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2
+## 1.1
 
 - Added the Gradle 8.7 Wrapper.
 - Updated the APK workflow to build through the Wrapper.
@@ -11,3 +11,11 @@
 - Added pause and resume in the app and compact controls in the notification.
 - Refined the layout for wide windows and added sparks when the orbiting dot is tapped.
 - Enabled automatic APK releases from the main branch.
+- Added preset editing by long press and a row of the four most recent intervals.
+- Reworked the duration wheels for faster, more readable selection.
+- Added a separate sound on/off switch; the silent option no longer plays the default alarm.
+- Reduced battery use while the app is in the background and kept long sessions reliable.
+- Added six color palettes for the dark theme and six for the light theme.
+- Moved the app to its own package name and added unit tests.
+- The timer now restores itself if Android closes the app while it runs.
+- Unified the look of dialogs and added a hint for editing presets.

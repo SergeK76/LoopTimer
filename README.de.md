@@ -1,20 +1,33 @@
-[English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [**Deutsch**](README.de.md) · [Français](README.fr.md) · [简体中文](README.zh-CN.md) · [हिन्दी](README.hi.md) · [Italiano](README.it.md)
+[English](README.md) · [**Deutsch**](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [简体中文](README.zh-CN.md)
 
 # LoopTimer
 
 Ein minimalistischer zyklischer Intervalltimer für Android mit Rundenbestätigung, wiederholten Signalen und einer klassischen oder 3D-Orbit-Countdown-Anzeige.
 
+**[Neueste APK herunterladen](https://github.com/SergeK76/LoopTimer/releases/latest)** · Android 8.0+ · etwa 10 MB · ohne Internetzugriff, Werbung oder Tracking
+
+## Warum LoopTimer
+
+LoopTimer entstand aus einem einfachen Bedarf. Ein mir nahestehender Mensch erholte sich von einer Hüftprothese und lernte an Krücken wieder zu gehen. Der Ablauf war: eine feste Zeit ausruhen, gehen, solange der Alarm klingelt, dann tippen, um die nächste Pause zu starten. Wir fanden keinen Timer, der so funktioniert, also habe ich einen gebaut.
+
+## Für wen
+
+* Reha: regelmäßiges Gehen oder Übungen mit Pausen dazwischen.
+* Intervalltraining, bei dem jede Runde erst beginnt, wenn du bereit bist.
+* Regelmäßige Pausen bei der Arbeit oder beim Lernen.
+
 ## Funktionen
 
-* **Jede Runde bestätigen:** Bei `00:00` wartet der Timer und wiederholt das Signal, bis du in der App oder in der Benachrichtigung auf **OK** tippst. **STOP** beendet die Sitzung.
-* **Intervall einstellen:** Wähle Stunden (`00–23`), Minuten (`00–59`) und Sekunden (`00–59`) über Drehregler oder nutze eine Voreinstellung.
+* **Jede Runde bestätigen:** Bei `00:00` wartet der Timer und wiederholt das Signal, bis du in der App oder in der Benachrichtigung auf **OK** tippst. **Stopp** beendet die Sitzung.
+* **Pausieren:** Pausiere den Timer und setze ihn in der App oder über die Benachrichtigung fort.
+* **Intervall einstellen:** Wähle Stunden (`00–23`), Minuten (`00–59`) und Sekunden (`00–59`) über Drehregler oder nutze eine Voreinstellung. Halte eine Voreinstellung gedrückt, um ihre Dauer zu ändern. Die letzten vier gestarteten Intervalle erscheinen unter den Voreinstellungen und lassen sich schnell wiederverwenden.
 * **Sitzung verfolgen:** Sieh die aktuelle Runde, den Wartezustand und die gesamte verstrichene Zeit.
-* **Signalton auswählen:** Höre Systemtöne für Alarm, Benachrichtigung und Klingelton vor oder wähle eine Audiodatei auf deinem Gerät.
+* **Signalton auswählen:** Höre Systemtöne für Alarm, Benachrichtigung und Klingelton vor oder wähle eine Audiodatei auf deinem Gerät. Ein eigener Schalter schaltet den Ton stumm, die gewählte Melodie bleibt dabei erhalten.
 * **Vibration und Blitz:** Aktiviere Vibration oder Kamerablitz für Signale. Eine Vibration kann auch getestet werden.
 * **Bildschirm steuern:** Schalte den Bildschirm beim Signal ein oder halte ihn während des Timers eingeschaltet.
-* **Anzeige und Design wählen:** 3D-Orbit oder klassische Ziffern sowie helles oder dunkles Design.
+* **Anzeige und Design wählen:** 3D-Orbit oder klassische Ziffern sowie helles oder dunkles Design. Hoch- und Querformat werden unterstützt. Für jedes Design stehen sechs Farbpaletten zur Wahl.
 * **9 Sprachen:** Englisch, Russisch, Spanisch, Portugiesisch, Deutsch, Französisch, vereinfachtes Chinesisch, Hindi und Italienisch.
-* **Im Hintergrund aktiv:** Ein Foreground Service und ein WakeLock halten den Timer bei gesperrtem Bildschirm am Laufen.
+* **Im Hintergrund aktiv:** Ein Foreground Service und ein WakeLock halten den Timer bei gesperrtem Bildschirm am Laufen. Schließt Android die App, stellt sich der Timer von selbst wieder her.
 
 ## APK lokal erstellen
 
@@ -41,7 +54,7 @@ GitHub erstellt bei Änderungen an `main` automatisch einen Build. Veröffentlic
 
 ## Projektstruktur
 
-* `app/src/main/java/com/example/looptimer/` — App-Bildschirm, Timer-Service, Einstellungen und Übersetzungen.
+* `app/src/main/java/io/github/sergek76/looptimer/` — App-Bildschirm, Timer-Service, Einstellungen und Übersetzungen.
 * `app/src/main/res/` — Android-Ressourcen und App-Symbol.
 * `gradle/wrapper/`, `gradlew` und `gradlew.bat` — Gradle Wrapper.
 * `.github/workflows/build_apk.yml` — Workflow zum Erstellen der APK.

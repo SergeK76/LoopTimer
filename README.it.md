@@ -1,20 +1,33 @@
-[English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [简体中文](README.zh-CN.md) · [हिन्दी](README.hi.md) · [**Italiano**](README.it.md)
+[English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [**Italiano**](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [简体中文](README.zh-CN.md)
 
 # LoopTimer
 
 Un timer a intervalli ciclici per Android, con conferma dei giri, avvisi ripetuti e visualizzazione classica o con orbita 3D.
 
+**[Scarica l’APK più recente](https://github.com/SergeK76/LoopTimer/releases/latest)** · Android 8.0+ · circa 10 MB · senza accesso a internet, pubblicità o tracciamento
+
+## Perché LoopTimer
+
+LoopTimer è nato da un’esigenza semplice. Una persona a me cara si stava riprendendo da una protesi d’anca e reimparava a camminare con le stampelle. La routine era: riposare per un tempo stabilito, camminare finché suona l’allarme, poi toccare per avviare il riposo successivo. Non abbiamo trovato un timer che funzionasse così, quindi ne ho creato uno.
+
+## Per chi è
+
+* Riabilitazione: camminate o esercizi regolari con pause intermedie.
+* Allenamenti a intervalli in cui ogni round inizia solo quando sei pronto.
+* Pause regolari durante il lavoro o lo studio.
+
 ## Funzionalità
 
-* **Conferma ogni giro:** quando il timer raggiunge `00:00`, attende e ripete l’avviso finché non tocchi **OK** nell’app o nella notifica. **STOP** termina la sessione.
-* **Imposta l’intervallo:** scegli ore (`00–23`), minuti (`00–59`) e secondi (`00–59`) con le rotelle oppure usa un preset.
+* **Conferma ogni giro:** quando il timer raggiunge `00:00`, attende e ripete l’avviso finché non tocchi **OK** nell’app o nella notifica. **Ferma** termina la sessione.
+* **Pausa:** metti in pausa e riprendi il timer dall’app o dalla notifica.
+* **Imposta l’intervallo:** scegli ore (`00–23`), minuti (`00–59`) e secondi (`00–59`) con le rotelle oppure usa una preimpostazione. Tieni premuta una preimpostazione per cambiarne la durata. Gli ultimi quattro intervalli avviati compaiono sotto le preimpostazioni per riutilizzarli rapidamente.
 * **Segui la sessione:** visualizza il giro corrente, lo stato di attesa e il tempo totale trascorso.
-* **Scegli i suoni:** ascolta in anteprima i suoni di sistema per sveglia, notifiche e chiamate, oppure scegli un file audio dal dispositivo.
+* **Scegli i suoni:** ascolta in anteprima i suoni di sistema per sveglia, notifiche e chiamate, oppure scegli un file audio dal dispositivo. Un interruttore separato disattiva il suono senza perdere quello scelto.
 * **Vibrazione e flash:** attiva la vibrazione o il flash della fotocamera per gli avvisi. È disponibile anche un test della vibrazione.
 * **Controlla lo schermo:** riattiva lo schermo all’inizio di un avviso oppure mantienilo acceso durante il timer.
-* **Scegli visualizzazione e tema:** orbita 3D o cifre classiche, tema chiaro o scuro.
+* **Scegli visualizzazione e tema:** orbita 3D o cifre classiche, tema chiaro o scuro. Funziona sia in verticale sia in orizzontale. Scegli tra sei palette di colori per ogni tema.
 * **9 lingue:** inglese, russo, spagnolo, portoghese, tedesco, francese, cinese semplificato, hindi e italiano.
-* **Funziona in background:** un servizio in primo piano e un WakeLock mantengono attivo il timer con lo schermo bloccato.
+* **Funziona in background:** un servizio in primo piano e un WakeLock mantengono attivo il timer con lo schermo bloccato. Se Android chiude l’app, il timer si ripristina da solo.
 
 ## Creare l’APK in locale
 
@@ -41,7 +54,7 @@ GitHub avvia la compilazione automaticamente quando aggiorni `main`. Gli APK pub
 
 ## Struttura del progetto
 
-* `app/src/main/java/com/example/looptimer/` — schermata, servizio timer, impostazioni e traduzioni.
+* `app/src/main/java/io/github/sergek76/looptimer/` — schermata, servizio timer, impostazioni e traduzioni.
 * `app/src/main/res/` — risorse Android e icona dell’app.
 * `gradle/wrapper/`, `gradlew` e `gradlew.bat` — Gradle Wrapper.
 * `.github/workflows/build_apk.yml` — workflowe per creare l’APK.

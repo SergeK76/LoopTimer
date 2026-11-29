@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.example.looptimer"
+    namespace = "io.github.sergek76.looptimer"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.looptimer"
+        applicationId = "io.github.sergek76.looptimer"
         minSdk = 26
         targetSdk = 34
         versionCode = 3
-        versionName = "1.2"
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -66,4 +66,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Автотесты: запускаются на компьютере, в APK не попадают
+    testImplementation("junit:junit:4.13.2")
 }

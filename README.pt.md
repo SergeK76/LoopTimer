@@ -1,20 +1,33 @@
-[English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [**Português**](README.pt.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [简体中文](README.zh-CN.md) · [हिन्दी](README.hi.md) · [Italiano](README.it.md)
+[English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [**Português**](README.pt.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [简体中文](README.zh-CN.md)
 
 # LoopTimer
 
 Um temporizador cíclico de intervalos para Android, com confirmação de voltas, alertas repetidos e opção entre contagem clássica e órbita 3D.
 
+**[Baixe o APK mais recente](https://github.com/SergeK76/LoopTimer/releases/latest)** · Android 8.0+ · cerca de 10 MB · sem acesso à internet, anúncios ou rastreamento
+
+## Por que LoopTimer
+
+O LoopTimer nasceu de uma necessidade simples. Uma pessoa próxima estava se recuperando de uma prótese de quadril e reaprendendo a andar de muletas. A rotina era: descansar por um tempo definido, caminhar enquanto o alarme toca e depois tocar na tela para começar o próximo descanso. Não encontramos nenhum temporizador que funcionasse assim, então criei um.
+
+## Para quem é
+
+* Reabilitação: caminhadas ou exercícios regulares com descanso entre eles.
+* Treinos intervalados em que cada rodada começa só quando você está pronto.
+* Pausas regulares no trabalho ou nos estudos.
+
 ## Recursos
 
-* **Confirme cada volta:** ao chegar a `00:00`, o temporizador aguarda e repete o alerta até você tocar em **OK** no app ou na notificação. **STOP** encerra a sessão.
-* **Configure o intervalo:** escolha horas (`00–23`), minutos (`00–59`) e segundos (`00–59`) nos seletores ou use uma predefinição.
+* **Confirme cada volta:** ao chegar a `00:00`, o temporizador aguarda e repete o alerta até você tocar em **OK** no app ou na notificação. **Parar** encerra a sessão.
+* **Pausa:** pause e retome o temporizador no app ou pela notificação.
+* **Configure o intervalo:** escolha horas (`00–23`), minutos (`00–59`) e segundos (`00–59`) nos seletores ou use uma predefinição. Toque e segure uma predefinição para alterar o tempo. Os quatro últimos intervalos iniciados aparecem abaixo das predefinições para reutilização rápida.
 * **Acompanhe a sessão:** veja a volta atual, o status de espera e o tempo total decorrido.
-* **Escolha os sons:** ouça sons do sistema para alarme, notificação e toque, ou selecione um arquivo de áudio do dispositivo.
+* **Escolha os sons:** ouça sons do sistema para alarme, notificação e toque, ou selecione um arquivo de áudio do dispositivo. Um interruptor separado desativa o som sem perder o toque escolhido.
 * **Vibração e flash:** ative a vibração ou o flash da câmera para os alertas. Há também um teste de vibração.
 * **Controle a tela:** acenda a tela quando um alerta começar ou mantenha-a ligada durante o temporizador.
-* **Escolha a aparência:** órbita 3D ou números clássicos, tema claro ou escuro.
+* **Escolha a aparência:** órbita 3D ou números clássicos, tema claro ou escuro. Funciona na vertical e na horizontal. Escolha entre seis paletas de cores para cada tema.
 * **9 idiomas:** inglês, russo, espanhol, português, alemão, francês, chinês simplificado, hindi e italiano.
-* **Funciona em segundo plano:** um serviço em primeiro plano e um WakeLock mantêm o temporizador ativo com a tela bloqueada.
+* **Funciona em segundo plano:** um serviço em primeiro plano e um WakeLock mantêm o temporizador ativo com a tela bloqueada. Se o Android fechar o app, o temporizador se restaura sozinho.
 
 ## Gerar o APK localmente
 
@@ -41,7 +54,7 @@ O GitHub compila automaticamente quando a branch `main` é atualizada. Os APKs p
 
 ## Estrutura do projeto
 
-* `app/src/main/java/com/example/looptimer/` — tela, serviço do temporizador, configurações e traduções.
+* `app/src/main/java/io/github/sergek76/looptimer/` — tela, serviço do temporizador, configurações e traduções.
 * `app/src/main/res/` — recursos do Android e ícone do app.
 * `gradle/wrapper/`, `gradlew` e `gradlew.bat` — Gradle Wrapper.
 * `.github/workflows/build_apk.yml` — workflow para gerar o APK.

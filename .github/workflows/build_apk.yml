@@ -34,6 +34,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Run unit tests
+        run: ./gradlew testReleaseUnitTest --no-daemon
+
       - name: Build signed APK
         env:
           LOOPTIMER_KEYSTORE_BASE64: ${{ secrets.LOOPTIMER_KEYSTORE_BASE64 }}

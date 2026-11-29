@@ -1,20 +1,33 @@
-[English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · [**Français**](README.fr.md) · [简体中文](README.zh-CN.md) · [हिन्दी](README.hi.md) · [Italiano](README.it.md)
+[English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [**Français**](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [简体中文](README.zh-CN.md)
 
 # LoopTimer
 
 Un minuteur d’intervalles cyclique minimaliste pour Android, avec confirmation des tours, alertes répétées et affichage classique ou en orbite 3D.
 
+**[Télécharger le dernier APK](https://github.com/SergeK76/LoopTimer/releases/latest)** · Android 8.0+ · environ 10 Mo · sans accès à Internet, publicité ni pistage
+
+## Pourquoi LoopTimer
+
+LoopTimer est né d’un besoin simple. Une personne qui m’est chère se remettait d’une prothèse de hanche et réapprenait à marcher avec des béquilles. Le principe : se reposer un temps défini, marcher tant que l’alarme sonne, puis appuyer pour lancer le repos suivant. Nous n’avons trouvé aucun minuteur qui fonctionne ainsi, alors j’en ai créé un.
+
+## Pour qui
+
+* Rééducation : marche ou exercices réguliers avec des pauses entre les séances.
+* Entraînement fractionné où chaque tour ne commence que lorsque vous êtes prêt.
+* Pauses régulières au travail ou pendant les études.
+
 ## Fonctionnalités
 
-* **Confirmer chaque tour :** à `00:00`, le minuteur attend et répète l’alerte jusqu’à ce que vous appuyiez sur **OK** dans l’application ou la notification. **STOP** termine la session.
-* **Régler l’intervalle :** choisissez les heures (`00–23`), les minutes (`00–59`) et les secondes (`00–59`) avec les molettes, ou utilisez un préréglage.
+* **Confirmer chaque tour :** à `00:00`, le minuteur attend et répète l’alerte jusqu’à ce que vous appuyiez sur **OK** dans l’application ou la notification. **Arrêter** termine la session.
+* **Pause :** mettez le minuteur en pause et reprenez-le dans l’application ou depuis la notification.
+* **Régler l’intervalle :** choisissez les heures (`00–23`), les minutes (`00–59`) et les secondes (`00–59`) avec les molettes, ou utilisez un préréglage. Appuyez longuement sur un préréglage pour modifier sa durée. Les quatre derniers intervalles lancés s’affichent sous les préréglages pour être réutilisés rapidement.
 * **Suivre la session :** consultez le tour en cours, l’état d’attente et la durée totale écoulée.
-* **Choisir une sonnerie :** écoutez les sons système d’alarme, de notification et d’appel, ou sélectionnez un fichier audio sur votre appareil.
+* **Choisir une sonnerie :** écoutez les sons système d’alarme, de notification et d’appel, ou sélectionnez un fichier audio sur votre appareil. Un interrupteur dédié coupe le son sans perdre la sonnerie choisie.
 * **Vibration et flash :** activez la vibration ou le flash de l’appareil photo pour les alertes. Un test de vibration est également disponible.
 * **Contrôler l’écran :** réveillez l’écran au début d’une alerte ou gardez-le allumé pendant le minuteur.
-* **Choisir l’affichage et le thème :** orbite 3D ou chiffres classiques, thème clair ou sombre.
+* **Choisir l’affichage et le thème :** orbite 3D ou chiffres classiques, thème clair ou sombre. Les modes portrait et paysage sont pris en charge. Six palettes de couleurs au choix pour chaque thème.
 * **9 langues :** anglais, russe, espagnol, portugais, allemand, français, chinois simplifié, hindi et italien.
-* **Fonctionnement en arrière-plan :** un service de premier plan et un WakeLock maintiennent le minuteur actif lorsque l’écran est verrouillé.
+* **Fonctionnement en arrière-plan :** un service de premier plan et un WakeLock maintiennent le minuteur actif lorsque l’écran est verrouillé. Si Android ferme l’application, le minuteur se rétablit tout seul.
 
 ## Créer l’APK localement
 
@@ -41,7 +54,7 @@ GitHub lance automatiquement la compilation à chaque mise à jour de `main`. Le
 
 ## Structure du projet
 
-* `app/src/main/java/com/example/looptimer/` — écran, service du minuteur, paramètres et traductions.
+* `app/src/main/java/io/github/sergek76/looptimer/` — écran, service du minuteur, paramètres et traductions.
 * `app/src/main/res/` — ressources Android et icône de l’application.
 * `gradle/wrapper/`, `gradlew` et `gradlew.bat` — Gradle Wrapper.
 * `.github/workflows/build_apk.yml` — workflow de compilation de l’APK.

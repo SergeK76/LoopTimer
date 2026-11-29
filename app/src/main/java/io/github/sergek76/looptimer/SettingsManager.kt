@@ -1,4 +1,4 @@
-package com.example.looptimer
+package io.github.sergek76.looptimer
 
 import android.content.Context
 import android.content.res.Resources
@@ -43,15 +43,61 @@ class SettingsManager(context: Context) {
     }
 
     // Последние 4 запущенных интервала: самый свежий первым
-    fun getRecentSeconds(): List<Int> =
-        prefs.getString("recent_seconds", "").orEmpty()
-            .split(',').mapNotNull { it.toIntOrNull() }.filter { it in 1..86399 }.take(4)
+    fun getRecentSeconds(): List<Int> = parseRecent(prefs.getString("recent_seconds", null))
 
     fun addRecentSeconds(seconds: Int): List<Int> {
-        val updated = (listOf(seconds) + getRecentSeconds().filter { it != seconds }).take(4)
+        val updated = mergeRecent(getRecentSeconds(), seconds)
         prefs.edit().putString("recent_seconds", updated.joinToString(",")).apply()
         return updated
     }
+
+    // Идущая сессия таймера — на случай, если Android перезапустит процесс приложения
+    private val sessionPrefs = context.getSharedPreferences("loop_timer_session", Context.MODE_PRIVATE)
+
+    fun saveSession(s: SavedSession) {
+        sessionPrefs.edit()
+            .putLong("interval", s.intervalMs)
+            .putInt("lap", s.lap)
+            .putLong("lap_start", s.lapStartElapsed)
+            .putLong("session_start", s.sessionStartElapsed)
+            .putLong("paused_total", s.accumulatedPausedMs)
+            .putLong("paused_at", s.pausedAtElapsed ?: -1L)
+            .putLong("waiting_since", s.waitingSinceElapsed ?: -1L)
+            .putLong("saved_at", s.savedAtElapsed)
+            .apply()
+    }
+
+    fun loadSession(): SavedSession? {
+        if (!sessionPrefs.contains("interval")) return null
+        return SavedSession(
+            intervalMs = sessionPrefs.getLong("interval", 0L),
+            lap = sessionPrefs.getInt("lap", 1),
+            lapStartElapsed = sessionPrefs.getLong("lap_start", 0L),
+            sessionStartElapsed = sessionPrefs.getLong("session_start", 0L),
+            accumulatedPausedMs = sessionPrefs.getLong("paused_total", 0L),
+            pausedAtElapsed = sessionPrefs.getLong("paused_at", -1L).takeIf { it >= 0L },
+            waitingSinceElapsed = sessionPrefs.getLong("waiting_since", -1L).takeIf { it >= 0L },
+            savedAtElapsed = sessionPrefs.getLong("saved_at", 0L)
+        )
+    }
+
+    fun clearSession() {
+        sessionPrefs.edit().clear().apply()
+    }
+
+    // Подсказку «удерживайте пресет» больше не показывать (галочка или пресет уже меняли)
+    var presetHintDismissed: Boolean
+        get() = prefs.getBoolean("preset_hint_dismissed", false)
+        set(value) = prefs.edit().putBoolean("preset_hint_dismissed", value).apply()
+
+    // номер палитры отдельно для тёмной и светлой темы
+    var darkPalette: Int
+        get() = prefs.getInt("dark_palette", 0).coerceIn(0, DarkPalettes.lastIndex)
+        set(value) = prefs.edit().putInt("dark_palette", value).apply()
+
+    var lightPalette: Int
+        get() = prefs.getInt("light_palette", 0).coerceIn(0, LightPalettes.lastIndex)
+        set(value) = prefs.edit().putInt("light_palette", value).apply()
 
     var languageOverride: AppLanguage?
         get() = prefs.getString("language", null)?.let { AppLanguage.fromCode(it) }
@@ -98,14 +144,15 @@ class SettingsManager(context: Context) {
 
     var ringtoneUri: String?
         // Пустое значение осталось от старой строки «Без звука» — тогда берём стандартный будильник
-        get() = prefs.getString("ringtone_uri", null)?.takeIf { it.isNotBlank() }
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString()
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
+        get() = resolveRingtoneUri(prefs.getString("ringtone_uri", null)) {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString()
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
+        }
         set(value) = prefs.edit().putString("ringtone_uri", value ?: "").apply()
 
     // Выключатель звука. Если раньше была выбрана «Без звука» — звук считается выключенным.
     var soundEnabled: Boolean
-        get() = prefs.getBoolean("sound_enabled", prefs.getString("ringtone_uri", null) != "")
+        get() = prefs.getBoolean("sound_enabled", soundEnabledByDefault(prefs.getString("ringtone_uri", null)))
         set(value) = prefs.edit().putBoolean("sound_enabled", value).apply()
 
     var customRingtoneTitle: String?
@@ -145,6 +192,23 @@ class SettingsManager(context: Context) {
         }
     }
 }
+
+// Правила ниже вынесены в простые функции, чтобы их проверяли автотесты (app/src/test)
+
+/** История «Недавние»: из сохранённой строки «900,1800» — до 4 корректных интервалов. */
+internal fun parseRecent(raw: String?): List<Int> =
+    raw.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..86399 }.take(4)
+
+/** Новый запуск встаёт первым, повтор не дублируется, хранится не больше 4. */
+internal fun mergeRecent(current: List<Int>, seconds: Int): List<Int> =
+    (listOf(seconds) + current.filter { it != seconds }).take(4)
+
+/** Пустая строка — след старой опции «Без звука»: тогда мелодия по умолчанию. */
+internal fun resolveRingtoneUri(stored: String?, fallback: () -> String?): String? =
+    stored?.takeIf { it.isNotBlank() } ?: fallback()
+
+/** Если раньше была выбрана «Без звука» (пустая строка) — звук считается выключенным. */
+internal fun soundEnabledByDefault(storedRingtone: String?): Boolean = storedRingtone != ""
 
 fun formatDuration(millis: Long): String {
     val totalSec = (millis / 1000L).coerceAtLeast(0L)

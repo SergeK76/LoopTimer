@@ -1,4 +1,4 @@
-package com.example.looptimer
+package io.github.sergek76.looptimer
 
 import android.Manifest
 import android.content.Context
@@ -114,6 +114,48 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.graphicsLayer
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -159,6 +201,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         TimerService.setUiVisible(true)
+        // Процесс выгружали, а служба сама не поднялась — сессия сохранена: поднимаем её при открытии
+        if (!TimerService.state.value.isRunning && SettingsManager(this).loadSession() != null) {
+            try {
+                startService(Intent(this, TimerService::class.java))
+            } catch (_: Exception) {
+            }
+        }
     }
 
     override fun onStop() {
@@ -172,6 +221,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var themeMode by remember { mutableStateOf(settings.themeMode) }
+            var darkPalette by remember { mutableIntStateOf(settings.darkPalette) }
+            var lightPalette by remember { mutableIntStateOf(settings.lightPalette) }
             var keepScreenOn by remember { mutableStateOf(settings.keepScreenOn) }
             var wakeOnAlert by remember { mutableStateOf(settings.wakeOnAlert) }
             var languageOverride by remember { mutableStateOf(settings.languageOverride) }
@@ -191,9 +242,14 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            val colorScheme = if (isDarkTheme) darkColorScheme() else lightColorScheme()
+            val palette = if (isDarkTheme) DarkPalettes[darkPalette] else LightPalettes[lightPalette]
+            val colorScheme = palette.colorScheme()
 
             ProvideAppStrings(language = currentLanguage) {
+                CompositionLocalProvider(
+                    LocalOrbitColors provides palette.orbitColors(),
+                    LocalSkyPalette provides DarkPalettes[if (isDarkTheme) darkPalette else lightPalette]
+                ) {
                 MaterialTheme(colorScheme = colorScheme) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
@@ -206,11 +262,29 @@ class MainActivity : ComponentActivity() {
                             onLanguageChange = { lang ->
                                 languageOverride = lang
                                 settings.languageOverride = lang
+                                // перерисовать уведомление на новом языке, если таймер идёт
+                                if (TimerService.state.value.isRunning) {
+                                    startService(
+                                        Intent(this@MainActivity, TimerService::class.java)
+                                            .setAction(TimerService.ACTION_REFRESH)
+                                    )
+                                }
                             },
                             themeMode = themeMode,
                             onThemeChange = {
                                 themeMode = it
                                 settings.themeMode = it
+                            },
+                            isDarkTheme = isDarkTheme,
+                            paletteIndex = if (isDarkTheme) darkPalette else lightPalette,
+                            onPaletteChange = {
+                                if (isDarkTheme) {
+                                    darkPalette = it
+                                    settings.darkPalette = it
+                                } else {
+                                    lightPalette = it
+                                    settings.lightPalette = it
+                                }
                             },
                             keepScreenOn = keepScreenOn,
                             onKeepScreenOnToggle = {
@@ -224,6 +298,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
                 }
             }
         }
@@ -239,6 +314,9 @@ fun LoopTimerScreen(
     onLanguageChange: (AppLanguage?) -> Unit,
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
+    isDarkTheme: Boolean,
+    paletteIndex: Int,
+    onPaletteChange: (Int) -> Unit,
     keepScreenOn: Boolean,
     onKeepScreenOnToggle: (Boolean) -> Unit,
     wakeOnAlert: Boolean,
@@ -266,12 +344,15 @@ fun LoopTimerScreen(
     var flashEnabled by remember { mutableStateOf(settings.flashEnabled) }
     var displayMode by remember { mutableStateOf(settings.displayMode) }
     var ringtoneTitle by remember { mutableStateOf(settings.getRingtoneTitle(context, strings)) }
-    var showSoundSheet by remember { mutableStateOf(false) }
-    var showStopDialog by remember { mutableStateOf(false) }
+    var showSoundSheet by rememberSaveable { mutableStateOf(false) }
+    var showStopDialog by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var presetSeconds by remember { mutableStateOf(DEFAULT_PRESETS.indices.map(settings::getPresetSeconds)) }
     var editingPreset by rememberSaveable { mutableStateOf<Int?>(null) }
     var recentSeconds by remember { mutableStateOf(settings.getRecentSeconds()) }
+    var showDeveloperPlanet by rememberSaveable { mutableStateOf(false) }
+    var presetHintIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openChoice by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(currentLanguage, settings.ringtoneUri, settings.customRingtoneTitle) {
         ringtoneTitle = settings.getRingtoneTitle(context, strings)
@@ -319,7 +400,8 @@ fun LoopTimerScreen(
     }
 
     val presets: @Composable () -> Unit = {
-        if (!timerState.isRunning) {
+        // своим столбцом: иначе в горизонтали внешний промежуток добавлялся к отступу между рядами
+        if (!timerState.isRunning) Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -329,14 +411,34 @@ fun LoopTimerScreen(
                         label = formatDuration(duration * 1000L),
                         editLabel = strings.editPreset,
                         modifier = Modifier.weight(1f),
-                        onClick = { applyTime(duration / 3600, duration / 60 % 60, duration % 60) },
-                        onEdit = { editingPreset = index }
+                        onClick = {
+                            applyTime(duration / 3600, duration / 60 % 60, duration % 60)
+                            if (!settings.presetHintDismissed) {
+                                presetHintIndex = if (presetHintIndex == index) null else index
+                            }
+                        },
+                        onEdit = {
+                            settings.presetHintDismissed = true // раз нашёл долгое нажатие — подсказка не нужна
+                            presetHintIndex = null
+                            editingPreset = index
+                        },
+                        hint = if (presetHintIndex == index) {
+                            {
+                                PresetHintBubble(
+                                    onClose = { presetHintIndex = null },
+                                    onNeverShow = {
+                                        settings.presetHintDismissed = true
+                                        presetHintIndex = null
+                                    }
+                                )
+                            }
+                        } else null
                     )
                 }
             }
             // История: 4 последних запуска, самый старый справа
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 for (slot in 0 until 4) {
@@ -353,30 +455,38 @@ fun LoopTimerScreen(
         }
     }
 
-    val timerCard: @Composable (Dp, Boolean, TextUnit, Dp) -> Unit = { orbitDiameter, wide, digitSize, pickerHeight ->
+    // fill = карточка растягивается на всю доступную высоту (небо в вертикальном режиме)
+    // Ночное небо на карточке в светлой теме выключено: светлое оформление так нравится больше.
+    // Оставлено переключателем на случай, если захочется вернуть.
+    val sky = LocalSkyPalette.current
+    val nightSky = false
+    val timerCard: @Composable (Dp, Boolean, TextUnit, Dp, Boolean) -> Unit = { orbitDiameter, wide, digitSize, pickerHeight, fill ->
+        MaterialTheme(colorScheme = if (nightSky) sky.colorScheme() else MaterialTheme.colorScheme) {
         val cardPadding = if (wide) 12.dp else 20.dp
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (nightSky) 1f else 0.45f)
             )
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .then(if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                     .then(
                         if (timerState.isRunning && displayMode == DisplayMode.ORBIT_3D) {
                             starFieldModifier(
                                 animated = !timerState.isPaused && !timerState.isWaitingOk,
-                                lap = timerState.lapCount
+                                lap = timerState.lapCount,
+                                sessionElapsedMs = timerState.totalElapsedMillis
                             )
                         } else {
                             Modifier
                         }
                     )
                     .padding(cardPadding),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 if (timerState.isRunning) {
                     val progress = if (timerState.totalIntervalMillis > 0L) {
@@ -505,12 +615,14 @@ fun LoopTimerScreen(
                 }
             }
         }
+        }
     }
 
-    val timerControls: @Composable () -> Unit = {
+    // startHeight: в вертикали «Старт» высотой с пару «Пауза» + «Стоп», чтобы карточка не прыгала
+    val timerControls: @Composable (Dp) -> Unit = { startHeight ->
         val totalMillis = ((hours * 3600L) + (minutes * 60L) + seconds) * 1000L
 
-        if (timerState.isRunning) {
+        if (timerState.isRunning) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val (icon, label) = when {
                 isWaitingForConfirmation -> Icons.Default.Check to strings.okButton
                 timerState.isPaused -> Icons.Default.PlayArrow to strings.resumeButton
@@ -541,16 +653,16 @@ fun LoopTimerScreen(
                 onClick = { showStopDialog = true },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp)
+                    .height(64.dp),
+                shape = RoundedCornerShape(18.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Stop,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(24.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(strings.stopButton, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(strings.stopButton, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
         } else {
             Button(
@@ -565,7 +677,7 @@ fun LoopTimerScreen(
                 enabled = totalMillis > 0L,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
+                    .height(startHeight),
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(28.dp))
@@ -601,10 +713,6 @@ fun LoopTimerScreen(
                         IconButton(onClick = { showSettings = true }) {
                             Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle)
                         }
-                    } else if (isWaitingForConfirmation) {
-                        Button(onClick = ::confirmLap, modifier = Modifier.padding(end = 8.dp)) {
-                            Text(strings.okButton)
-                        }
                     }
                 }
             )
@@ -619,7 +727,21 @@ fun LoopTimerScreen(
                     options = listOf(strings.systemDefault, strings.lightTheme, strings.darkTheme),
                     selected = themeMode.ordinal,
                     enabled = !isWaitingForConfirmation,
+                    expanded = openChoice == "theme" && !isWaitingForConfirmation,
+                    onExpandedChange = { openChoice = if (it) "theme" else null },
                     onSelect = { onThemeChange(ThemeMode.entries[it]) }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsChoice(
+                    label = strings.colorsLabel,
+                    icon = Icons.Default.ColorLens,
+                    // в тёмной теме — тёмные палитры, в светлой — светлые; выбор запоминается для каждой
+                    options = if (isDarkTheme) strings.darkPalettes else strings.lightPalettes,
+                    selected = paletteIndex,
+                    enabled = !isWaitingForConfirmation,
+                    expanded = openChoice == "palette" && !isWaitingForConfirmation,
+                    onExpandedChange = { openChoice = if (it) "palette" else null },
+                    onSelect = { onPaletteChange(it) }
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -766,9 +888,11 @@ fun LoopTimerScreen(
                 SettingsChoice(
                     label = strings.languageLabel,
                     icon = Icons.Default.Language,
-                    options = listOf(strings.systemDefault) + AppLanguage.entries.map { it.nativeName },
+                    options = listOf(strings.systemLanguage) + AppLanguage.entries.map { it.nativeName },
                     selected = languageOverride?.let { it.ordinal + 1 } ?: 0,
                     enabled = !isWaitingForConfirmation,
+                    expanded = openChoice == "language" && !isWaitingForConfirmation,
+                    onExpandedChange = { openChoice = if (it) "language" else null },
                     onSelect = { onLanguageChange(AppLanguage.entries.getOrNull(it - 1)) }
                 )
             }
@@ -793,6 +917,7 @@ fun LoopTimerScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             signalSettings()
+                            VersionFooter(onSecret = { showDeveloperPlanet = true })
                         }
                     }
                 } else {
@@ -800,6 +925,7 @@ fun LoopTimerScreen(
                         appearanceSettings()
                         signalSettings()
                         screenAndLanguageSettings()
+                        VersionFooter(onSecret = { showDeveloperPlanet = true })
                     }
                 }
             }
@@ -820,35 +946,93 @@ fun LoopTimerScreen(
                     )
                     val preferredDigits = if (expanded) 38.4f else 28f
                     val digitSize = minOf(preferredDigits, orbitDiameter.value * 0.21f).sp
+                    // Центрируем по всей высоте экрана вместе с шапкой: снизу добавляем отступ
+                    // высотой с шапку, тогда середина блока совпадает с серединой экрана.
+                    val headerHeight = innerPadding.calculateTopPadding()
+                    val viewportHeight = maxHeight
+                    // Барабан по высоте свободного места: минус отступ под шапку, поля карточки и подписи
+                    // Карточка с барабаном той же высоты, что правая группа (пресеты, история, «Старт»):
+                    // меряем обе и подгоняем высоту барабана.
+                    val layoutDensity = LocalDensity.current
+                    var rightGroupPx by remember { mutableIntStateOf(0) }
+                    var cardChromePx by remember { mutableIntStateOf(0) }
+                    val widePickerHeight = if (rightGroupPx > 0 && cardChromePx > 0) {
+                        with(layoutDensity) { (rightGroupPx - cardChromePx).toDp() }.coerceIn(120.dp, 320.dp)
+                    } else {
+                        140.dp
+                    }
+                    Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = viewportHeight)
+                            .padding(bottom = headerHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            timerCard(orbitDiameter, true, digitSize, 140.dp)
+                        Box(
+                            modifier = Modifier.weight(1f).onSizeChanged {
+                                if (!timerState.isRunning) {
+                                    cardChromePx = it.height - with(layoutDensity) { widePickerHeight.roundToPx() }
+                                }
+                            }
+                        ) {
+                            timerCard(orbitDiameter, true, digitSize, widePickerHeight, false)
                         }
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(
-                                modifier = if (expanded) Modifier.widthIn(max = 240.dp).fillMaxWidth()
-                                    else Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = (if (expanded) Modifier.widthIn(max = 240.dp).fillMaxWidth()
+                                    else Modifier.fillMaxWidth())
+                                    .onSizeChanged { if (!timerState.isRunning) rightGroupPx = it.height },
+                                // тот же шаг 12 dp, что между пресетами и «Недавними»
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 presets()
-                                timerControls()
+                                timerControls(64.dp)
                             }
                         }
                     }
+                    }
+                    }
                 } else {
-                    // Барабан на 30% выше прежнего
-                    val pickerHeight = (maxHeight * 0.38f * 1.3f).coerceIn(182.dp, 312.dp)
-                    Column(
+                    // Барабан на 30% выше прежнего, но так, чтобы влезли пресеты и «Старт» внизу
+                    val pickerHeight = minOf(
+                        (maxHeight * 0.38f * 1.3f).coerceIn(182.dp, 312.dp),
+                        (maxHeight - 430.dp).coerceAtLeast(140.dp)
+                    )
+                    if (maxHeight >= 600.dp) {
+                        // Кнопки всегда внизу (зона большого пальца), карточка — в свободном месте над ними.
+                        // Во время отсчёта карточка-небо занимает всё это место, круг по центру.
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                // поле 48 dp сверху и снизу: «Старт» поднят на полкнопки от края
+                                .padding(top = if (timerState.isRunning) 16.dp else 32.dp, bottom = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (!timerState.isRunning) {
+                                presets()
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                timerCard(264.dp, false, 36.sp, pickerHeight, timerState.isRunning)
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            timerControls(64.dp + 16.dp + 64.dp)
+                        }
+                    } else Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
@@ -858,12 +1042,16 @@ fun LoopTimerScreen(
                             else Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                     ) {
                         presets()
-                        timerCard(264.dp, false, 36.sp, pickerHeight)
-                        timerControls()
+                        timerCard(264.dp, false, 36.sp, pickerHeight, false)
+                        timerControls(64.dp)
                     }
                 }
             }
         }
+    }
+
+    if (showDeveloperPlanet) {
+        DeveloperPlanetDialog(onDismiss = { showDeveloperPlanet = false })
     }
 
     editingPreset?.takeUnless { timerState.isRunning }?.let { index ->
@@ -879,36 +1067,27 @@ fun LoopTimerScreen(
     }
 
     if (showStopDialog) {
-        AlertDialog(
+        AppDialog(
+            icon = Icons.Default.Stop,
+            title = strings.stopDialogTitle,
             onDismissRequest = { showStopDialog = false },
-            title = { Text(strings.stopDialogTitle) },
-            text = { Text(strings.stopDialogBody) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showStopDialog = false
-                        val stopIntent = Intent(context, TimerService::class.java).apply {
-                            action = TimerService.ACTION_STOP
-                        }
-                        context.startService(stopIntent)
-                    }
-                ) {
-                    Text(strings.stopButton, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStopDialog = false }) {
-                    Text(strings.cancel)
-                }
+            dismissLabel = strings.cancel,
+            confirmLabel = strings.stopButton,
+            confirmIcon = Icons.Default.Stop,
+            onConfirm = {
+                showStopDialog = false
+                context.startService(Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP))
             }
-        )
+        ) {
+            Text(strings.stopDialogBody, style = MaterialTheme.typography.bodyLarge)
+        }
     }
 
     if (showSoundSheet) {
         SoundBrowserSheet(
             settings = settings,
             currentTitle = ringtoneTitle,
-            onConfirmLap = if (isWaitingForConfirmation) ::confirmLap else null,
+            onConfirmLap = null,
             onDismiss = { showSoundSheet = false },
             onSelected = { title, uriStr ->
                 settings.ringtoneUri = uriStr
@@ -917,6 +1096,25 @@ fun LoopTimerScreen(
                 showSoundSheet = false
             }
         )
+    }
+
+    // Круг закончился, а основной экран закрыт настройками, меню мелодий или пасхалкой —
+    // показываем окно поверх всего. Оно стоит последним, чтобы быть сверху.
+    if (isWaitingForConfirmation && (showSettings || showSoundSheet || showDeveloperPlanet)) {
+        AppDialog(
+            icon = Icons.Default.Notifications,
+            title = "${strings.lapPrefix}${timerState.lapCount}",
+            onDismissRequest = {},
+            dismissLabel = strings.stopButton,
+            onDismissClick = {
+                context.startService(Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP))
+            },
+            confirmLabel = strings.okButton,
+            confirmIcon = Icons.Default.Check,
+            onConfirm = ::confirmLap
+        ) {
+            Text(strings.lapEndedStatus, style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 
@@ -937,19 +1135,26 @@ private fun SettingsChoice(
     options: List<String>,
     selected: Int,
     enabled: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onSelect: (Int) -> Unit
 ) {
-    var expanded by remember(enabled) { mutableStateOf(false) }
     ListItem(
         headlineContent = { Text(label) },
         supportingContent = { Text(options[selected]) },
         leadingContent = { Icon(icon, contentDescription = null) },
         trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-        modifier = Modifier.clickable(enabled = enabled) { expanded = true }
+        modifier = Modifier.clickable(enabled = enabled) { onExpandedChange(true) }
     )
     if (expanded) {
-        Dialog(onDismissRequest = { expanded = false }) {
+        // широкое окно в горизонтали, чтобы три столбца не теснились
+        val wideDialog = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp } && options.size > 6
+        Dialog(
+            onDismissRequest = { onExpandedChange(false) },
+            properties = DialogProperties(usePlatformDefaultWidth = !wideDialog)
+        ) {
             Surface(
+                modifier = if (wideDialog) Modifier.widthIn(max = 640.dp).padding(horizontal = 24.dp) else Modifier,
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 8.dp,
@@ -964,31 +1169,54 @@ private fun SettingsChoice(
                         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(label, style = MaterialTheme.typography.headlineSmall)
                     }
-                    val listHeight = LocalConfiguration.current.screenHeightDp.dp * 0.60f
+                    val configuration = LocalConfiguration.current
+                    val listHeight = configuration.screenHeightDp.dp * 0.60f
+                    // в горизонтали длинные списки — в несколько столбцов, чтобы влезали без прокрутки:
+                    // языки (10) — в три, палитры (6) — в два
+                    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+                    val columns = when {
+                        !landscape || options.size <= 4 -> 1
+                        options.size > 6 -> 3
+                        else -> 2
+                    }
                     Column(
                         modifier = Modifier.heightIn(max = listHeight).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        options.forEachIndexed { index, option ->
-                            Surface(
-                                onClick = {
-                                    expanded = false
-                                    onSelect(index)
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (index == selected) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surface
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(option, modifier = Modifier.weight(1f))
-                                    if (index == selected) {
-                                        Icon(Icons.Default.Check, contentDescription = null)
+                        // если один пункт остался бы в последнем ряду один, первый («Системный»)
+                        // ставим отдельной строкой на всю ширину — остальные ровной сеткой
+                        val rows = if (columns > 1 && options.size % columns == 1) {
+                            listOf(listOf(0)) + (1 until options.size).chunked(columns)
+                        } else {
+                            options.indices.chunked(columns)
+                        }
+                        rows.forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.forEach { index ->
+                                    val option = options[index]
+                                    Surface(
+                                        onClick = {
+                                            onExpandedChange(false)
+                                            onSelect(index)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (index == selected) MaterialTheme.colorScheme.secondaryContainer
+                                            else MaterialTheme.colorScheme.surface
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(option, modifier = Modifier.weight(1f))
+                                            if (index == selected) {
+                                                Icon(Icons.Default.Check, contentDescription = null)
+                                            }
+                                        }
                                     }
                                 }
+                                if (row.size in 2 until columns) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -1017,7 +1245,16 @@ private fun generateStars(seed: Int): List<Offset> {
 }
 
 @Composable
-private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
+private fun starFieldModifier(
+    animated: Boolean,
+    lap: Int,
+    meteors: Boolean = true,
+    sessionElapsedMs: Long? = null // для гостей на карточке таймера; null — без гостей (пасхалка)
+): Modifier {
+    if (sessionElapsedMs != null) {
+        // новый запуск таймера (общее время снова с нуля) — расписание гостей заново
+        SideEffect { CardSky.syncSession(sessionElapsedMs) }
+    }
     // Новая россыпь при каждом запуске таймера; на паузе, смене круга и повороте экрана — та же
     val starSeed = rememberSaveable { Random.nextInt() }
     val cardStars = remember(starSeed) { generateStars(starSeed) }
@@ -1030,6 +1267,7 @@ private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
         while (true) {
             delay(50L)
             phaseStep = (phaseStep + 1) % 72_000
+            if (sessionElapsedMs != null) CardSky.tick(0.05f)
         }
     }
 
@@ -1038,7 +1276,7 @@ private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
     var shotFrom by remember { mutableStateOf(Offset.Zero) }
     var shotAngle by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(animated, windowFocused) {
-        if (!animated || !windowFocused) return@LaunchedEffect
+        if (!animated || !windowFocused || !meteors) return@LaunchedEffect
         while (true) {
             delay(Random.nextLong(10_000L, 20_000L))
             shotFrom = Offset(0.1f + Random.nextFloat() * 0.6f, 0.05f + Random.nextFloat() * 0.35f)
@@ -1060,7 +1298,9 @@ private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
     }
 
     return Modifier.drawBehind {
-        val count = if (size.width >= 360.dp.toPx()) 60 else 38 // из 80 перемешанных: остаются равномерно
+        // Плотность постоянная: примерно одна звезда на 2300 dp² (карточка 330×420 ≈ 60 звёзд)
+        val areaDp = (size.width / density) * (size.height / density)
+        val count = (areaDp / 2300f).toInt().coerceIn(30, cardStars.size)
         val time = phaseStep * 0.05f // секунды
         val center = Offset(size.width / 2f, size.height / 2f)
         val maxDistance = center.getDistance()
@@ -1114,9 +1354,9 @@ private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
                 center = position
             )
 
-            // Крупные изредка дают короткий блик-крестик: раз в 6–11 секунд на 0,6 секунды
+            // Крупные изредка дают короткий блик-крестик: раз в 18–32 секунды на 0,6 секунды
             if (tier == 3) {
-                val cycle = 6f + (index % 5) * 1.2f
+                val cycle = 18f + (index % 5) * 3.6f
                 val local = (time + index * 2.3f) % cycle
                 if (local < 0.6f) {
                     val glint = sin(PI.toFloat() * local / 0.6f)
@@ -1128,6 +1368,8 @@ private fun starFieldModifier(animated: Boolean, lap: Int): Modifier {
                 }
             }
         }
+
+        if (sessionElapsedMs != null) CardSky.visitors.forEach { drawFlyby(it, CardSky.clock, scale = 0.6f) }
 
         val shot = shooting.value
         if (shot < 1f) {
@@ -1193,21 +1435,42 @@ fun Orbit3DCountdown(
     )
     val orbitAngle = remember { mutableFloatStateOf(0f) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(canSpark, windowFocused) {
+    // Скорость шарика (1 — оборот за 8 секунд) меняется плавно, как у тела с инерцией:
+    // конец круга — тормозит за 15 секунд до полной остановки; «ОК»/старт — разгоняется за 3 секунды;
+    // пауза — за секунду сбавляет до четверти скорости.
+    val orbitSpeed = remember { mutableFloatStateOf(0f) } // со старта тоже разгон
+    val targetSpeed by rememberUpdatedState(
+        when {
+            isWaitingOk -> 0f
+            canSpark -> 1f
+            else -> 0.25f
+        }
+    )
+    val waitingNow by rememberUpdatedState(isWaitingOk)
+    LaunchedEffect(windowFocused) {
         if (!windowFocused) return@LaunchedEffect
 
-        val orbitPeriodNs = if (canSpark) 8_000_000_000f else 32_000_000_000f
         var previous = withFrameNanos { it }
         while (true) {
             val frame = withFrameNanos { it }
-            val advance = (frame - previous) / orbitPeriodNs
-            orbitAngle.floatValue = (orbitAngle.floatValue + advance * 360f) % 360f
+            val dt = (frame - previous) / 1_000_000_000f
             previous = frame
+            val speed = orbitSpeed.floatValue
+            val target = targetSpeed
+            orbitSpeed.floatValue = when {
+                speed < target -> (speed + dt / 3f).coerceAtMost(target)                          // разгон за 3 с
+                speed > target && waitingNow -> (speed - dt / 15f).coerceAtLeast(target)          // торможение за 15 с
+                speed > target -> (speed - dt).coerceAtLeast(target)                              // пауза — за секунду
+                else -> speed
+            }
+            orbitAngle.floatValue = (orbitAngle.floatValue + orbitSpeed.floatValue * dt / 8f * 360f) % 360f
         }
     }
 
-    val primaryColor = if (isWaitingOk) Color(0xFFEF4444) else Color(0xFF38BDF8)
-    val secondaryColor = if (isWaitingOk) Color(0xFFF97316) else Color(0xFF34D399)
+    val orbit = LocalOrbitColors.current
+    val sky = LocalSkyPalette.current
+    val primaryColor = if (isWaitingOk) Color(0xFFEF4444) else orbit.primary
+    val secondaryColor = if (isWaitingOk) Color(0xFFF97316) else orbit.secondary
 
     Box(
         modifier = Modifier
@@ -1253,9 +1516,10 @@ fun Orbit3DCountdown(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.18f),
-                        Color(0xFF0F172A).copy(alpha = 0.85f),
-                        Color(0xFF020617).copy(alpha = 0.95f)
+                        // непрозрачный: в светлой теме шар такой же тёмный, как в ночной, и «Круг №» читается
+                        primaryColor.copy(alpha = 0.18f).compositeOver(sky.card),
+                        sky.card,
+                        sky.bg
                     ),
                     center = Offset(cx - radius * 0.25f, cy - radius * 0.25f),
                     radius = radius * 1.15f
@@ -1286,17 +1550,26 @@ fun Orbit3DCountdown(
                 style = Stroke(width = 14f, cap = StrokeCap.Round)
             )
 
+            // Задняя половина орбиты и шарик на ней прячутся за глобус (вырезаем круг глобуса с кольцом),
+            // передняя половина проходит перед ним.
+            val globe = Path().apply { addOval(Rect(Offset(cx, cy), radius + 7f)) }
+            val ovalTopLeft = Offset(cx - radius * 1.12f * ORBIT_ELLIPSE_SCALE, cy - radius * 0.42f * ORBIT_ELLIPSE_SCALE)
+            val ovalSize = Size(radius * 2.24f * ORBIT_ELLIPSE_SCALE, radius * 0.84f * ORBIT_ELLIPSE_SCALE)
             rotate(degrees = ORBIT_TILT_DEGREES, pivot = Offset(cx, cy)) {
-                drawOval(
-                    color = primaryColor.copy(alpha = 0.35f),
-                    topLeft = Offset(cx - radius * 1.12f * ORBIT_ELLIPSE_SCALE, cy - radius * 0.42f * ORBIT_ELLIPSE_SCALE),
-                    size = Size(radius * 2.24f * ORBIT_ELLIPSE_SCALE, radius * 0.84f * ORBIT_ELLIPSE_SCALE),
-                    style = Stroke(width = 3f)
-                )
+                clipPath(globe, clipOp = ClipOp.Difference) {
+                    drawArc(primaryColor.copy(alpha = 0.35f), 180f, 180f, false, ovalTopLeft, ovalSize, style = Stroke(width = 3f))
+                }
+                drawArc(primaryColor.copy(alpha = 0.35f), 0f, 180f, false, ovalTopLeft, ovalSize, style = Stroke(width = 3f))
             }
             val ball = orbitBallPosition(Offset(cx, cy), radius, orbitAngle.value)
-            drawCircle(color = Color.White, radius = 7f, center = ball)
-            drawCircle(color = primaryColor.copy(alpha = 0.45f), radius = 14f, center = ball)
+            val depth = sin(Math.toRadians(orbitAngle.value.toDouble())).toFloat() // -1 дальше всего, 1 ближе всего
+            // перспектива: на передней дуге шарик ближе — крупнее (до 1,8×), к середине задней — прежний размер
+            val ballScale = 1f + 0.8f * (depth + 1f) / 2f
+            val drawBall = {
+                drawCircle(color = Color.White, radius = 7f * ballScale, center = ball)
+                drawCircle(color = primaryColor.copy(alpha = 0.45f), radius = 14f * ballScale, center = ball)
+            }
+            if (depth < 0f) clipPath(globe, clipOp = ClipOp.Difference) { drawBall() } else drawBall()
 
             val burst = sparkProgress.value
             if (canSpark && burst < 1f) {
@@ -1476,17 +1749,20 @@ fun SoundBrowserSheet(
         }
     }
 
+    // Открывается сразу целиком (кнопки видны), без полоски-«ручки» сверху
     ModalBottomSheet(
         onDismissRequest = {
             stopPreview()
             onDismiss()
-        }
+        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(top = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (onConfirmLap != null) {
@@ -1506,11 +1782,13 @@ fun SoundBrowserSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = strings.soundSheetHint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
+                Text(
+                    text = strings.soundSheetHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             OutlinedButton(
                 onClick = {
@@ -1555,10 +1833,17 @@ fun SoundBrowserSheet(
                 )
             }
 
-            LazyColumn(
+            // Список занимает то, что осталось от экрана, чтобы кнопки внизу всегда были видны.
+            // В горизонтали — два столбца.
+            val configuration = LocalConfiguration.current
+            val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+            val listHeight = (configuration.screenHeightDp.dp - if (landscape) 230.dp else 330.dp)
+                .coerceIn(110.dp, 280.dp)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (landscape) 2 else 1),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(280.dp)
+                    .height(listHeight)
             ) {
                 items(soundOptions) { item ->
                     val isSelected = if (item.uriString == null) {
@@ -1700,7 +1985,8 @@ private fun PresetChip(
     editLabel: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    hint: (@Composable () -> Unit)? = null
 ) {
     Surface(
         modifier = modifier,
@@ -1716,6 +2002,178 @@ private fun PresetChip(
             contentAlignment = Alignment.Center
         ) {
             Text(label, fontWeight = FontWeight.SemiBold, fontSize = if (label.length > 5) 10.sp else 12.sp)
+            hint?.invoke()
+        }
+    }
+}
+
+// Пузырь-подсказка под нажатым пресетом: со стрелкой на кнопку, сам исчезает через 6 секунд.
+@Composable
+private fun PresetHintBubble(onClose: () -> Unit, onNeverShow: () -> Unit) {
+    val strings = LocalAppStrings.current
+    val density = LocalDensity.current
+    var arrowX by remember { mutableIntStateOf(0) }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        delay(6_000L)
+        onClose()
+    }
+    val provider = remember(density) {
+        BelowAnchorPositionProvider(
+            marginPx = with(density) { 12.dp.roundToPx() },
+            gapPx = with(density) { 4.dp.roundToPx() },
+            onArrowX = { arrowX = it }
+        )
+    }
+    val bubbleColor = MaterialTheme.colorScheme.inverseSurface
+    Popup(popupPositionProvider = provider, onDismissRequest = onClose) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .graphicsLayer {
+                    alpha = appear.value
+                    scaleX = 0.9f + 0.1f * appear.value
+                    scaleY = 0.9f + 0.1f * appear.value
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+                val x = arrowX.toFloat().coerceIn(18.dp.toPx(), size.width - 18.dp.toPx())
+                drawPath(
+                    Path().apply {
+                        moveTo(x - 9.dp.toPx(), size.height)
+                        lineTo(x, 0f)
+                        lineTo(x + 9.dp.toPx(), size.height)
+                        close()
+                    },
+                    color = bubbleColor
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = bubbleColor,
+                shadowElevation = 8.dp
+            ) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.TouchApp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.inversePrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            strings.presetHint,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
+                    Row(modifier = Modifier.align(Alignment.End)) {
+                        TextButton(onClick = onNeverShow) {
+                            Text(strings.dontShowAgain, color = MaterialTheme.colorScheme.inversePrimary)
+                        }
+                        TextButton(onClick = onClose) {
+                            Text(strings.okButton, color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Ставит всплывашку под кнопкой и не даёт ей вылезти за края экрана
+private class BelowAnchorPositionProvider(
+    private val marginPx: Int,
+    private val gapPx: Int,
+    private val onArrowX: (Int) -> Unit
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val anchorCenter = anchorBounds.left + anchorBounds.width / 2
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+        val x = (anchorCenter - popupContentSize.width / 2).coerceIn(marginPx, maxX)
+        onArrowX(anchorCenter - x)
+        return IntOffset(x, anchorBounds.bottom + gapPx)
+    }
+}
+
+// Единый стиль всех всплывающих окон приложения (как у окон темы и языка):
+// значок и заголовок сверху, содержимое, две равные кнопки снизу.
+@Composable
+private fun AppDialog(
+    icon: ImageVector,
+    title: String,
+    onDismissRequest: () -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    dismissLabel: String? = null,
+    onDismissClick: () -> Unit = onDismissRequest,
+    confirmEnabled: Boolean = true,
+    confirmIcon: ImageVector? = null,
+    destructive: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit = {}
+) {
+    Dialog(onDismissRequest = onDismissRequest) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                    Text(title, style = MaterialTheme.typography.headlineSmall)
+                }
+                Column(modifier = Modifier.padding(horizontal = 8.dp), content = content)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (dismissLabel != null) {
+                        OutlinedButton(
+                            onClick = onDismissClick,
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text(dismissLabel) }
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        enabled = confirmEnabled,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = if (destructive) ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ) else ButtonDefaults.buttonColors()
+                    ) {
+                        if (confirmIcon != null) {
+                            Icon(confirmIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(confirmLabel, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }
@@ -1733,23 +2191,21 @@ private fun PresetEditor(
     var seconds by rememberSaveable { mutableIntStateOf(initialSeconds % 60) }
     val duration = hours * 3600 + minutes * 60 + seconds
 
-    AlertDialog(
+    AppDialog(
+        icon = Icons.Default.Edit,
+        title = strings.editPreset,
         onDismissRequest = onDismiss,
-        title = { Text(strings.editPreset) },
-        text = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                WheelPickerColumn(strings.hours, hours, 0..23, textColor, pickerWidth = 60.dp) { hours = it }
-                WheelPickerColumn(strings.minutes, minutes, 0..59, textColor, pickerWidth = 60.dp) { minutes = it }
-                WheelPickerColumn(strings.seconds, seconds, 0..59, textColor, pickerWidth = 60.dp) { seconds = it }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = duration > 0, onClick = { onSave(duration) }) { Text(strings.save) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        dismissLabel = strings.cancel,
+        confirmLabel = strings.save,
+        confirmEnabled = duration > 0,
+        onConfirm = { onSave(duration) }
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            WheelPickerColumn(strings.hours, hours, 0..23, textColor, pickerWidth = 64.dp, pickerHeight = 152.dp, spreadFirstRow = true) { hours = it }
+            WheelPickerColumn(strings.minutes, minutes, 0..59, textColor, pickerWidth = 64.dp, pickerHeight = 152.dp, spreadFirstRow = true) { minutes = it }
+            WheelPickerColumn(strings.seconds, seconds, 0..59, textColor, pickerWidth = 64.dp, pickerHeight = 152.dp, spreadFirstRow = true) { seconds = it }
         }
-    )
+    }
 }
 
 @Composable
@@ -1782,7 +2238,13 @@ private fun WheelColon(pickerHeight: Dp) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(" ", style = MaterialTheme.typography.labelMedium)
         Box(modifier = Modifier.height(pickerHeight), contentAlignment = Alignment.Center) {
-            Text(":", fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
+            Text(
+                ":",
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
         }
     }
 }
@@ -1798,6 +2260,7 @@ fun WheelPickerColumn(
     textColor: Int,
     pickerWidth: Dp = 76.dp,
     pickerHeight: Dp = 140.dp,
+    spreadFirstRow: Boolean = false, // ближние к центру ряды отодвинуть, дальние — придвинуть к ним
     onValueChange: (Int) -> Unit
 ) {
     // Шаг подбираем так, чтобы по высоте влезало ровно по три числа с каждой стороны от центра
@@ -1822,11 +2285,22 @@ fun WheelPickerColumn(
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onValueChange)
     // Число в центре сменилось — сразу сообщаем (раньше ждали остановки и сравнивали со старым значением)
+    // выбранное (центральное) число — в цвет акцента палитры, как кнопка «Старт»
+    val accent = MaterialTheme.colorScheme.primary
+    val centered by remember { derivedStateOf { centeredIndex() } }
+    val tickContext = LocalContext.current
+    val tickVibrator = remember { wheelVibrator(tickContext) }
     LaunchedEffect(listState) {
         snapshotFlow { centeredIndex() }.collect { idx ->
             if (idx != null) {
                 val v = range.first + idx % count
-                if (v != currentValue) currentOnChange(v)
+                if (v != currentValue) {
+                    // микро-щелчок на каждом числе, только когда крутит пользователь
+                    if (listState.isScrollInProgress) {
+                        wheelTick(tickVibrator)
+                    }
+                    currentOnChange(v)
+                }
             }
         }
     }
@@ -1872,6 +2346,17 @@ fun WheelPickerColumn(
                             }
                             scaleX = scale
                             scaleY = scale
+                            if (spreadFirstRow && item != null) {
+                                // сдвиг от центра: на 1-м ряду +7 dp, на 2-м +2 dp → зазор центр—1-й больше,
+                                // 1-й—2-й меньше; плавно, по расстоянию
+                                val push = when {
+                                    distance <= 1f -> 7f * distance
+                                    distance <= 2f -> 7f - 5f * (distance - 1f)
+                                    else -> 2f
+                                }
+                                val side = if (item.offset + item.size / 2f < center) -1f else 1f
+                                translationY = side * push * density
+                            }
                             alpha = if (distance > 3.4f) 0f else (1f - 0.25f * distance).coerceIn(0.15f, 1f)
                         },
                     contentAlignment = Alignment.Center
@@ -1880,11 +2365,383 @@ fun WheelPickerColumn(
                         text = String.format("%02d", itemValue),
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
-                        color = color,
+                        color = if (index == centered) accent else color,
                         maxLines = 1
                     )
                 }
             }
         }
+    }
+}
+
+// Строка версии внизу настроек. Семь быстрых тапов открывают пасхалку.
+@Composable
+private fun VersionFooter(onSecret: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember {
+        runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
+    var taps by remember { mutableIntStateOf(0) }
+    var lastTap by remember { mutableLongStateOf(0L) }
+    Text(
+        text = "LoopTimer $version",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                val now = SystemClock.elapsedRealtime()
+                taps = if (now - lastTap < 1500L) taps + 1 else 1
+                lastTap = now
+                if (taps >= 7) {
+                    taps = 0
+                    onSecret()
+                }
+            }
+    )
+}
+
+private const val DEVELOPER_TELEGRAM = "sergek_76"
+
+// Пасхалка: планета на звёздном фоне, по орбите летает значок Telegram.
+// Тап по значку — искры и переход в чат разработчика. Тап мимо планеты — закрыть.
+@Composable
+private fun DeveloperPlanetDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val angle = remember { mutableFloatStateOf(90f) }
+    val spark = remember { Animatable(1f) }
+    var sparkAt by remember { mutableStateOf(Offset.Zero) }
+
+    // Вход и выход через затемнение: 0 → экран темнеет → 0.5 чёрный → космос проявляется → 1
+    // при повороте экрана окно пересоздаётся — затемнение повторять не нужно
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    val reveal = remember { Animatable(if (revealed) 1f else 0f) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(closing) {
+        if (!closing) {
+            reveal.animateTo(1f, tween(durationMillis = 4000, easing = LinearEasing)) // 2 с темнеет + 2 с проявляется
+            revealed = true
+        } else {
+            reveal.animateTo(0f, tween(durationMillis = 2000, easing = LinearEasing)) // выход быстрее: 1 + 1 с
+            onDismiss()
+        }
+    }
+    val close = { closing = true }
+
+    val elapsed = rememberSaveable { mutableFloatStateOf(0f) } // секунд на экране пасхалки
+    var roadsterShown by rememberSaveable { mutableStateOf(false) }
+    // Сова приходит раз в 5 ± 1,5 минуты, каждый раз с новой грани и в новом месте
+    fun nextOwlDelay() = 210f + Random.nextFloat() * 180f
+    var owlAt by rememberSaveable { mutableFloatStateOf(nextOwlDelay()) }
+    var owlEdge by rememberSaveable { mutableIntStateOf(Random.nextInt(4)) }
+    var owlAlong by rememberSaveable { mutableFloatStateOf(0.25f + Random.nextFloat() * 0.5f) }
+    var tapVisitor by remember { mutableIntStateOf(0) }
+    val flybys = remember { mutableStateListOf<Flyby>() }
+
+    LaunchedEffect(Unit) {
+        var previous = withFrameNanos { it }
+        while (true) {
+            val frame = withFrameNanos { it }
+            angle.floatValue = (angle.floatValue + (frame - previous) / 10_000_000_000f * 360f) % 360f
+            elapsed.floatValue += (frame - previous) / 1_000_000_000f
+            previous = frame
+            if (elapsed.floatValue > owlAt + OWL_SHOW_SECONDS) {
+                owlAt = elapsed.floatValue + nextOwlDelay()
+                owlEdge = Random.nextInt(4)
+                owlAlong = 0.25f + Random.nextFloat() * 0.5f
+            }
+        }
+    }
+    // Кто пролетит следующим: обычно комета, изредка спутник или космонавт, кабриолет — один раз после 2 минут
+    LaunchedEffect(Unit) {
+        delay(2_000L)
+        while (true) {
+            val now = elapsed.floatValue
+            val kind = when {
+                !roadsterShown && now >= ROADSTER_AFTER_SECONDS -> VisitorKind.ROADSTER.also { roadsterShown = true }
+                now >= 40f && Random.nextInt(4) == 0 ->
+                    if (Random.nextBoolean()) VisitorKind.SATELLITE else VisitorKind.ASTRONAUT
+                else -> VisitorKind.COMET
+            }
+            flybys.removeAll { now > it.start + it.duration }
+            flybys.add(randomFlyby(kind, now))
+            delay(Random.nextLong(15_000L, 30_000L)) // гость раз в 15–30 секунд
+        }
+    }
+
+    fun openChat() {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/$DEVELOPER_TELEGRAM"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    // Слой поверх экрана приложения, а не отдельное окно: окно на части телефонов (Xiaomi)
+    // в горизонтали съезжало вниз на высоту строки состояния и низ с подписями обрезался.
+    BackHandler(onBack = close)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = (reveal.value * 2f).coerceAtMost(1f)))
+        ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = ((reveal.value - 0.5f) * 2f).coerceIn(0f, 1f) }
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFF020617), Color(0xFF0B1230), Color(0xFF020617)))
+                )
+                .then(starFieldModifier(animated = true, lap = 0, meteors = false)) // в космосе метеоров нет
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = close
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            // Планета — по центру свободного места, подписи прижаты к низу с одинаковым отступом
+            // в любой ориентации; планета уменьшается, если по высоте тесно.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val now = elapsed.floatValue
+                flybys.forEach { drawFlyby(it, now) }
+            }
+            val planetSize = minOf(320.dp, maxWidth * 0.9f, (maxHeight - 120.dp).coerceAtLeast(140.dp))
+            // Вертикально планета ниже — центр на 2/3 высоты экрана, сверху больше чистого неба.
+            // Горизонтально — по центру свободного места над подписями.
+            val portrait = maxHeight > maxWidth
+            val planetCanvas: @Composable (Modifier) -> Unit = { planetModifier ->
+                Canvas(
+                    modifier = planetModifier.size(planetSize).pointerInput(Unit) {
+                        detectTapGestures { tap ->
+                            val planetCenter = Offset(size.width / 2f, size.height / 2f)
+                            val icon = planetIconPosition(planetCenter, size.width * 0.17f, angle.floatValue)
+                            // Тап по планете по очереди зовёт гостей: комета, спутник, космонавт, кабриолет.
+                            // Сова — только сама, после 5 минут на экране.
+                            if ((tap - planetCenter).getDistance() <= size.width * 0.17f &&
+                                (tap - icon).getDistance() > 36.dp.toPx()
+                            ) {
+                                val now = elapsed.floatValue
+                                // кабриолет — только в каждом втором круге
+                                val order = listOf(
+                                    VisitorKind.COMET, VisitorKind.SATELLITE, VisitorKind.ASTRONAUT, VisitorKind.ROADSTER,
+                                    VisitorKind.COMET, VisitorKind.SATELLITE, VisitorKind.ASTRONAUT
+                                )
+                                val kind = order[tapVisitor % order.size]
+                                flybys.add(randomFlyby(kind, now))
+                                tapVisitor++
+                            } else if ((tap - icon).getDistance() <= 36.dp.toPx()) {
+                                sparkAt = icon
+                                scope.launch {
+                                    spark.snapTo(0f)
+                                    spark.animateTo(1f, tween(durationMillis = 570, easing = LinearOutSlowInEasing))
+                                    openChat()
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val planetRadius = size.width * 0.17f
+                    val iconAngle = angle.floatValue
+                    val behind = sin(Math.toRadians(iconAngle.toDouble())) < 0
+                    val depth = (0.85f + 0.15f * sin(Math.toRadians(iconAngle.toDouble())).toFloat())
+
+                    // орбита: задняя половина рисуется до планеты, передняя — после
+                    val orbitTopLeft = Offset(center.x - planetRadius * 2.2f, center.y - planetRadius * 0.62f)
+                    val orbitSize = Size(planetRadius * 4.4f, planetRadius * 1.24f)
+                    val orbitColor = Color(0xFF7DD3FC).copy(alpha = 0.35f)
+                    fun orbitHalf(front: Boolean) = rotate(degrees = ORBIT_TILT_DEGREES, pivot = center) {
+                        drawArc(
+                            color = orbitColor,
+                            startAngle = if (front) 0f else 180f,
+                            sweepAngle = 180f,
+                            useCenter = false,
+                            topLeft = orbitTopLeft,
+                            size = orbitSize,
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
+                    orbitHalf(front = false)
+                    val icon = planetIconPosition(center, planetRadius, iconAngle)
+                    if (behind) drawTelegramIcon(icon, 17.dp.toPx() * depth, alpha = 0.75f)
+
+                    // свечение атмосферы и сама планета
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFF38BDF8).copy(alpha = 0.25f), Color.Transparent),
+                            center = center,
+                            radius = planetRadius * 1.5f
+                        ),
+                        radius = planetRadius * 1.5f,
+                        center = center
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFF7DD3FC), Color(0xFF6366F1), Color(0xFF1E1B4B)),
+                            center = center - Offset(planetRadius * 0.35f, planetRadius * 0.35f),
+                            radius = planetRadius * 1.6f
+                        ),
+                        radius = planetRadius,
+                        center = center
+                    )
+
+                    orbitHalf(front = true)
+                    if (!behind) drawTelegramIcon(icon, 17.dp.toPx() * depth, alpha = 1f)
+
+                    val burst = spark.value
+                    if (burst < 1f) {
+                        val fade = 1f - burst
+                        val reach = 10.dp.toPx() + burst * 44.dp.toPx()
+                        repeat(10) { index ->
+                            val a = index * Math.PI / 5
+                            val direction = Offset(cos(a).toFloat(), sin(a).toFloat())
+                            val tip = sparkAt + direction * reach * (if (index % 2 == 0) 1f else 0.7f)
+                            val tail = tip - direction * (6.dp.toPx() * fade)
+                            drawLine(
+                                color = (if (index % 2 == 0) Color.White else Color(0xFF2AABEE)).copy(alpha = fade),
+                                start = tail,
+                                end = tip,
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxSize().padding(bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    if (!portrait) planetCanvas(Modifier)
+                }
+                Text(
+                    text = "@$DEVELOPER_TELEGRAM",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clickable(onClick = ::openChat)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                Text(
+                    text = "Telegram",
+                    color = Color.White.copy(alpha = 0.55f),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            if (portrait) {
+                planetCanvas(Modifier.align(Alignment.TopCenter).offset(y = maxHeight * (2f / 3f) - planetSize / 2))
+            }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawOwl(elapsed.floatValue - owlAt, owlEdge, owlAlong)
+            }
+        }
+        }
+    }
+}
+
+private fun planetIconPosition(center: Offset, planetRadius: Float, angle: Float): Offset {
+    val phase = Math.toRadians(angle.toDouble())
+    val tilt = Math.toRadians(ORBIT_TILT_DEGREES.toDouble())
+    val x = planetRadius * 2.2f * cos(phase)
+    val y = planetRadius * 0.62f * sin(phase)
+    return center + Offset(
+        (x * cos(tilt) - y * sin(tilt)).toFloat(),
+        (x * sin(tilt) + y * cos(tilt)).toFloat()
+    )
+}
+
+// Голубой круг с белым бумажным самолётиком
+private fun DrawScope.drawTelegramIcon(center: Offset, radius: Float, alpha: Float) {
+    drawCircle(color = Color(0xFF2AABEE).copy(alpha = alpha), radius = radius, center = center)
+    val scale = radius / 12f
+    fun point(x: Float, y: Float) = center + Offset((x - 12f) * scale, (y - 12f) * scale)
+    val plane = Path().apply {
+        val start = point(5f, 11.6f)
+        moveTo(start.x, start.y)
+        listOf(
+            point(18.6f, 6.4f), point(16.3f, 17.6f), point(12.2f, 14.6f),
+            point(10.2f, 16.6f), point(10.4f, 13.6f), point(15.6f, 8.9f), point(9.2f, 12.9f)
+        ).forEach { lineTo(it.x, it.y) }
+        close()
+    }
+    drawPath(plane, color = Color.White.copy(alpha = alpha))
+}
+
+// Щелчок барабана через вибромотор напрямую: системный «тактильный отклик» на части телефонов
+// (например, Xiaomi) для такого щелчка ничего не делает.
+private fun wheelVibrator(context: Context): Vibrator? = try {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+} catch (_: Exception) {
+    null
+}
+
+private fun wheelTick(vibrator: Vibrator?) {
+    if (vibrator == null || !vibrator.hasVibrator()) return
+    try {
+        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+        } else {
+            VibrationEffect.createOneShot(8L, 60)
+        }
+        vibrator.vibrate(effect)
+    } catch (_: Exception) {
+    }
+}
+
+// Гости на карточке таймера: космонавт раз в 1,5–3,5 минуты, кабриолет раз в 2–5 минут.
+// Часы идут только пока звёзды движутся: на паузе и при ожидании «ОК» гости замирают.
+// Расписание живёт отдельно от экрана — открытие настроек его не сбрасывает, новый запуск таймера — сбрасывает.
+private object CardSky {
+    var clock = 0f
+        private set
+    val visitors = mutableListOf<Flyby>()
+    private var lastElapsedMs = Long.MAX_VALUE
+    private var nextAstronaut = 0f
+    private var nextRoadster = 0f
+
+    private fun astronautDelay() = 90f + Random.nextFloat() * 120f
+    private fun roadsterDelay() = 120f + Random.nextFloat() * 180f
+
+    fun syncSession(elapsedMs: Long) {
+        if (elapsedMs + 1_000L < lastElapsedMs) {
+            clock = 0f
+            visitors.clear()
+            nextAstronaut = astronautDelay()
+            nextRoadster = roadsterDelay()
+        }
+        lastElapsedMs = elapsedMs
+    }
+
+    fun tick(seconds: Float) {
+        clock += seconds
+        if (clock >= nextAstronaut) {
+            visitors += randomFlyby(VisitorKind.ASTRONAUT, clock)
+            nextAstronaut = clock + astronautDelay()
+        }
+        if (clock >= nextRoadster) {
+            visitors += randomFlyby(VisitorKind.ROADSTER, clock)
+            nextRoadster = clock + roadsterDelay()
+        }
+        visitors.removeAll { clock > it.start + it.duration }
     }
 }

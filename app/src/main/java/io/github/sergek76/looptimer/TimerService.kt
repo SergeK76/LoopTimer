@@ -1,4 +1,4 @@
-package com.example.looptimer
+package io.github.sergek76.looptimer
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -94,6 +94,10 @@ class TimerService : Service() {
             ACTION_STOP -> {
                 stopSession()
             }
+            // язык поменяли во время отсчёта — пересобрать уведомление с новыми надписями
+            ACTION_REFRESH -> if (_state.value.isRunning) updateNotification(_state.value.remainingMillis)
+            // Android сам перезапустил службу после выгрузки процесса (команды нет) — поднимаем сессию
+            null -> if (!_state.value.isRunning && !restoreSession()) stopSelf()
         }
         return START_STICKY
     }
@@ -124,6 +128,7 @@ class TimerService : Service() {
 
         acquireWakeLock()
         startForeground(NOTIFICATION_ID, buildNotification(durationMs))
+        persist()
 
         _state.value = TimerUiState(
             isRunning = true,
@@ -156,7 +161,9 @@ class TimerService : Service() {
             lapCount = currentLap,
             remainingMillis = intervalMillis
         )
+        acquireWakeLock()
         updateNotification(intervalMillis)
+        persist()
         startTicker()
     }
 
@@ -181,22 +188,96 @@ class TimerService : Service() {
             totalElapsedMillis = activeElapsedAt(now)
         )
         updateNotification(remaining)
+        persist()
     }
 
     private fun resumeSession() {
         val pausedAt = pausedAtElapsed ?: return
-        val pauseDuration = SystemClock.elapsedRealtime() - pausedAt
+        val (newLapStart, newPaused) =
+            shiftAfterPause(lapStartElapsed, accumulatedPausedMillis, pausedAt, SystemClock.elapsedRealtime())
         pausedAtElapsed = null
-        lapStartElapsed += pauseDuration
-        accumulatedPausedMillis += pauseDuration
+        lapStartElapsed = newLapStart
+        accumulatedPausedMillis = newPaused
         _state.value = _state.value.copy(isPaused = false)
         acquireWakeLock()
         updateNotification(_state.value.remainingMillis)
+        persist()
         startTicker()
     }
 
     private fun activeElapsedAt(now: Long): Long =
-        (now - sessionStartElapsed - accumulatedPausedMillis).coerceAtLeast(0L)
+        activeElapsed(now, sessionStartElapsed, accumulatedPausedMillis)
+
+    private fun persist() {
+        settings.saveSession(
+            SavedSession(
+                intervalMs = intervalMillis,
+                lap = currentLap,
+                lapStartElapsed = lapStartElapsed,
+                sessionStartElapsed = sessionStartElapsed,
+                accumulatedPausedMs = accumulatedPausedMillis,
+                pausedAtElapsed = pausedAtElapsed,
+                waitingSinceElapsed = if (isWaitingOk) waitingStartElapsed else null,
+                savedAtElapsed = SystemClock.elapsedRealtime()
+            )
+        )
+    }
+
+    /** Поднять сессию после перезапуска процесса. false — поднимать нечего (или телефон перезагружался). */
+    private fun restoreSession(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val saved = settings.loadSession()
+        if (saved == null || !canRestore(saved, now)) {
+            settings.clearSession()
+            return false
+        }
+        intervalMillis = saved.intervalMs
+        currentLap = saved.lap
+        lapStartElapsed = saved.lapStartElapsed
+        sessionStartElapsed = saved.sessionStartElapsed
+        accumulatedPausedMillis = saved.accumulatedPausedMs
+        pausedAtElapsed = saved.pausedAtElapsed
+        isWaitingOk = saved.waitingSinceElapsed != null
+        waitingStartElapsed = saved.waitingSinceElapsed ?: 0L
+
+        val lapEnd = lapStartElapsed + intervalMillis
+        val state = restoreState(saved, now)
+        val remaining = when (state) {
+            RestoreState.PAUSED -> lapEnd - (pausedAtElapsed ?: now)
+            RestoreState.COUNTING -> lapEnd - now
+            else -> 0L
+        }
+        val frozenAt = pausedAtElapsed ?: saved.waitingSinceElapsed ?: minOf(now, lapEnd)
+        _state.value = TimerUiState(
+            isRunning = true,
+            isWaitingOk = isWaitingOk,
+            isPaused = pausedAtElapsed != null,
+            lapCount = currentLap,
+            totalIntervalMillis = intervalMillis,
+            remainingMillis = remaining,
+            totalElapsedMillis = activeElapsedAt(frozenAt)
+        )
+        // Android 12+ может не разрешить снова стать постоянной службой из фона —
+        // тогда хотя бы показываем обычное уведомление, отсчёт продолжается
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(remaining))
+        } catch (_: Exception) {
+            updateNotification(remaining)
+        }
+        when (state) {
+            RestoreState.COUNTING -> {
+                acquireWakeLock()
+                startTicker()
+            }
+            RestoreState.LAP_ENDED_WHILE_AWAY -> enterWaitingOkState(lapEnd, activeElapsedAt(lapEnd))
+            RestoreState.WAITING_OK -> {
+                acquireWakeLock()
+                triggerAlerts()
+            }
+            RestoreState.PAUSED -> Unit
+        }
+        return true
+    }
 
     private fun stopSession() {
         tickerJob?.cancel()
@@ -207,6 +288,7 @@ class TimerService : Service() {
         pausedAtElapsed = null
         currentLap = 1
         _state.value = TimerUiState()
+        settings.clearSession()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -248,6 +330,7 @@ class TimerService : Service() {
 
     private fun enterWaitingOkState(nowElapsed: Long, totalElapsed: Long) {
         isWaitingOk = true
+        acquireWakeLock() // сигнал повторяется, пока не нажмут ОК — продлеваем и здесь
         waitingStartElapsed = nowElapsed
         _state.value = _state.value.copy(
             isRunning = true,
@@ -258,6 +341,7 @@ class TimerService : Service() {
             totalElapsedMillis = totalElapsed
         )
         updateNotification(0L)
+        persist()
         triggerAlerts()
     }
 
@@ -272,6 +356,8 @@ class TimerService : Service() {
         if (settings.soundEnabled && !uriStr.isNullOrBlank()) {
             val uri = Uri.parse(uriStr)
             try {
+                // звук готовится в фоне: медленный файл не подвесит кнопки и уведомление;
+                // если «ОК» нажали раньше, чем звук готов, он уже не заиграет
                 val mp = MediaPlayer().apply {
                     setAudioAttributes(
                         AudioAttributes.Builder()
@@ -281,25 +367,24 @@ class TimerService : Service() {
                     )
                     setDataSource(applicationContext, uri)
                     isLooping = true
-                    prepare()
-                    start()
+                }
+                mp.setOnPreparedListener { prepared ->
+                    if (isWaitingOk && mediaPlayer === prepared) prepared.start()
+                }
+                mp.setOnErrorListener { failed, _, _ ->
+                    if (mediaPlayer === failed) {
+                        mediaPlayer = null
+                        failed.release()
+                        if (isWaitingOk) playRingtoneFallback(uri)
+                    }
+                    true
                 }
                 mediaPlayer = mp
+                mp.prepareAsync()
             } catch (_: Exception) {
-                try {
-                    val rt = RingtoneManager.getRingtone(applicationContext, uri)
-                    if (rt != null) {
-                        rt.audioAttributes = AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .build()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            rt.isLooping = true
-                        }
-                        rt.play()
-                        ringtone = rt
-                    }
-                } catch (_: Exception) {
-                }
+                mediaPlayer?.release()
+                mediaPlayer = null
+                playRingtoneFallback(uri)
             }
         }
 
@@ -316,17 +401,31 @@ class TimerService : Service() {
         }
     }
 
+    private fun playRingtoneFallback(uri: Uri) {
+        try {
+            val rt = RingtoneManager.getRingtone(applicationContext, uri)
+            if (rt != null) {
+                rt.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    rt.isLooping = true
+                }
+                rt.play()
+                ringtone = rt
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun stopAlerts() {
         alertJob?.cancel()
         alertJob = null
-        try {
-            mediaPlayer?.let { mp ->
-                if (mp.isPlaying) mp.stop()
-                mp.release()
-            }
-        } catch (_: Exception) {
-        } finally {
+        // плеер может быть ещё в подготовке — тогда stop() недоступен, но release() всё равно нужен
+        mediaPlayer?.let { mp ->
             mediaPlayer = null
+            try { if (mp.isPlaying) mp.stop() } catch (_: Exception) {}
+            try { mp.release() } catch (_: Exception) {}
         }
         try {
             ringtone?.stop()
@@ -406,12 +505,15 @@ class TimerService : Service() {
         }
     }
 
+    // Не даём процессору уснуть до конца текущего круга (+1 час запаса).
+    // Вызывается на каждом круге заново, поэтому длинные сессии не упираются в лимит.
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
+        releaseWakeLock()
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LoopTimer:ServiceWakeLock").apply {
-                acquire(12 * 60 * 60 * 1000L)
+                setReferenceCounted(false)
+                acquire(intervalMillis + 60 * 60 * 1000L)
             }
         } catch (_: Exception) {
         }
@@ -489,6 +591,9 @@ class TimerService : Service() {
             .setContentText(if (countingDown) status else "$displayTime • $status")
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
+            // Android 12+ по умолчанию прячет уведомление сервиса первые 10 секунд
+            // (кнопки у нас свои, система их не считает) — показываем сразу
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
@@ -508,12 +613,13 @@ class TimerService : Service() {
     }
 
     companion object {
-        const val ACTION_START = "com.example.looptimer.action.START"
-        const val ACTION_OK = "com.example.looptimer.action.OK"
-        const val ACTION_PAUSE = "com.example.looptimer.action.PAUSE"
-        const val ACTION_RESUME = "com.example.looptimer.action.RESUME"
-        const val ACTION_STOP = "com.example.looptimer.action.STOP"
-        const val EXTRA_INTERVAL_MS = "com.example.looptimer.extra.INTERVAL_MS"
+        const val ACTION_START = "io.github.sergek76.looptimer.action.START"
+        const val ACTION_OK = "io.github.sergek76.looptimer.action.OK"
+        const val ACTION_PAUSE = "io.github.sergek76.looptimer.action.PAUSE"
+        const val ACTION_RESUME = "io.github.sergek76.looptimer.action.RESUME"
+        const val ACTION_STOP = "io.github.sergek76.looptimer.action.STOP"
+        const val ACTION_REFRESH = "io.github.sergek76.looptimer.action.REFRESH"
+        const val EXTRA_INTERVAL_MS = "io.github.sergek76.looptimer.extra.INTERVAL_MS"
 
         const val CHANNEL_ID = "looptimer_channel"
         const val NOTIFICATION_ID = 1001

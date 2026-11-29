@@ -1,20 +1,33 @@
-[English](README.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [**简体中文**](README.zh-CN.md) · [हिन्दी](README.hi.md) · [Italiano](README.it.md)
+[English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [**简体中文**](README.zh-CN.md)
 
 # LoopTimer
 
 一款简洁的 Android 循环间隔计时器，支持每轮确认、重复提醒，以及 3D 轨道或经典倒计时显示。
 
+**[下载最新 APK](https://github.com/SergeK76/LoopTimer/releases/latest)** · Android 8.0+ · 约 10 MB · 无网络权限、无广告、无跟踪
+
+## 为什么有 LoopTimer
+
+LoopTimer 源于一个简单的需求。我身边一位亲近的人在髋关节置换术后康复，正拄着拐杖重新学习走路。练习方式是：休息一段固定时间，提醒响起时起身行走，走完点一下即开始下一轮休息。我们找不到这样工作的计时器，于是我自己做了一个。
+
+## 适合谁
+
+* 康复训练：定时步行或锻炼，中间穿插休息。
+* 间歇训练：每一轮只在你准备好时才开始。
+* 工作或学习中的定时休息。
+
 ## 功能
 
 * **确认每一轮：**计时到 `00:00` 后会等待并重复提醒，直到你在应用或通知中点击**确定**。点击**停止**可结束本次计时。
-* **设置间隔：**通过滚轮选择小时（`00–23`）、分钟（`00–59`）和秒（`00–59`），也可使用预设值。
+* **暂停：**可在应用内或通知中暂停并继续计时。
+* **设置间隔：**通过滚轮选择小时（`00–23`）、分钟（`00–59`）和秒（`00–59`），也可使用预设值。长按预设可修改其时长。最近启动的四个间隔会显示在预设下方，方便快速重复使用。
 * **查看计时状态：**显示当前轮次、等待确认状态和累计用时。
-* **选择提醒声音：**可试听系统闹钟、通知和铃声，也可选择设备中的音频文件。
+* **选择提醒声音：**可试听系统闹钟、通知和铃声，也可选择设备中的音频文件。单独的开关可关闭声音，同时保留已选铃声。
 * **振动和闪光灯：**可为提醒启用振动或相机闪光灯，也可测试振动。
 * **屏幕控制：**提醒开始时唤醒屏幕，或在计时期间保持屏幕常亮。
-* **切换显示和主题：**选择 3D 轨道或经典数字，以及浅色或深色主题。
+* **切换显示和主题：**选择 3D 轨道或经典数字，以及浅色或深色主题。支持竖屏和横屏。每种主题有六套配色可选。
 * **支持 9 种语言：**英语、俄语、西班牙语、葡萄牙语、德语、法语、简体中文、印地语和意大利语。
-* **后台计时：**前台服务和 WakeLock 可在屏幕锁定时保持计时运行。
+* **后台计时：**前台服务和 WakeLock 可在屏幕锁定时保持计时运行。即使 Android 关闭了应用，计时器也会自动恢复。
 
 ## 在本地构建 APK
 
@@ -41,7 +54,7 @@ APK 将生成在 `app/build/outputs/apk/debug/app-debug.apk`。
 
 ## 项目结构
 
-* `app/src/main/java/com/example/looptimer/` — 应用界面、计时服务、设置和语言文本。
+* `app/src/main/java/io/github/sergek76/looptimer/` — 应用界面、计时服务、设置和语言文本。
 * `app/src/main/res/` — Android 资源和应用图标。
 * `gradle/wrapper/`、`gradlew` 和 `gradlew.bat` — Gradle Wrapper。
 * `.github/workflows/build_apk.yml` — 构建并发布 APK 的 workflow。
