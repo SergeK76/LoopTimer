@@ -66,7 +66,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -121,6 +124,14 @@ import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.filled.Delete
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import java.time.ZoneId
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.window.DialogProperties
@@ -349,6 +360,21 @@ fun LoopTimerScreen(
     val timerState by TimerService.state.collectAsState()
     val isWaitingForConfirmation = timerState.isRunning && timerState.isWaitingOk
 
+    // Режим прогулок: секундомер и счёт прогулок за сегодняшние сутки (по поясу телефона)
+    val nowElapsed by produceState(SystemClock.elapsedRealtime(), timerState.isWalking) {
+        while (timerState.isWalking) {
+            value = SystemClock.elapsedRealtime()
+            delay(500L)
+        }
+    }
+    val walkMs = if (timerState.isWalking) (nowElapsed - timerState.walkStartElapsed).coerceAtLeast(0L) else 0L
+    var walksRefresh by remember { mutableIntStateOf(0) }
+    val walks = remember(timerState.lapCount, timerState.isWalking, walksRefresh) { settings.loadWalks() }
+    val today = LocalDate.now()
+    val todayWalks = walksOn(today, walks, ZoneId.systemDefault())
+    val todayCount = todayWalks.size + if (timerState.isWalking) 1 else 0
+    val todayMs = todayWalks.sumOf { it.durationMs } + walkMs
+
     fun confirmLap() {
         val okIntent = Intent(context, TimerService::class.java).apply {
             action = TimerService.ACTION_OK
@@ -363,6 +389,8 @@ fun LoopTimerScreen(
     var vibrateEnabled by remember { mutableStateOf(settings.vibrateEnabled) }
     var soundEnabled by remember { mutableStateOf(settings.soundEnabled) }
     var flashEnabled by remember { mutableStateOf(settings.flashEnabled) }
+    var walkModeEnabled by remember { mutableStateOf(settings.walkModeEnabled) }
+    var showWalkHistory by rememberSaveable { mutableStateOf(false) }
     var displayMode by remember { mutableStateOf(settings.displayMode) }
     var ringtoneTitle by remember { mutableStateOf(settings.getRingtoneTitle(context, strings)) }
     var soundSourceIsFolder by remember { mutableStateOf(settings.soundSourceIsFolder) }
@@ -504,7 +532,7 @@ fun LoopTimerScreen(
                     .then(
                         if (timerState.isRunning && displayMode == DisplayMode.ORBIT_3D) {
                             starFieldModifier(
-                                animated = !timerState.isPaused && !timerState.isWaitingOk,
+                                animated = !timerState.isPaused && !timerState.isWaitingOk && !timerState.isWalking,
                                 lap = timerState.lapCount,
                                 sessionElapsedMs = timerState.totalElapsedMillis
                             )
@@ -532,7 +560,22 @@ fun LoopTimerScreen(
                     val remainingText = formatDuration(((timerState.remainingMillis + 999L) / 1000L) * 1000L)
 
                     val countdown: @Composable () -> Unit = {
-                        if (displayMode == DisplayMode.ORBIT_3D) {
+                        if (timerState.isWalking) {
+                            // на прогулке — классический вид: секундомер вверх, без орбиты
+                            Text(
+                                text = strings.walkStatus,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = formatDuration(walkMs),
+                                fontSize = if (wide) digitSize else 56.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        } else if (displayMode == DisplayMode.ORBIT_3D) {
                             Orbit3DCountdown(
                                 remainingText = remainingText,
                                 lapText = lapLabel,
@@ -561,7 +604,9 @@ fun LoopTimerScreen(
                             )
                         }
                     }
-                    val elapsed = formatDuration(timerState.totalElapsedMillis)
+                    // время прогулки входит в общее и во время неё не стоит на месте
+                    val elapsed = formatDuration(timerState.totalElapsedMillis + walkMs)
+                    val walksTodayText = "${strings.walksToday}: $todayCount · ${formatDuration(todayMs)}"
                     if (wide) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -587,6 +632,14 @@ fun LoopTimerScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     textAlign = TextAlign.Center
                                 )
+                                if (walkModeEnabled) {
+                                    Text(
+                                        text = walksTodayText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -597,6 +650,13 @@ fun LoopTimerScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (walkModeEnabled) {
+                            Text(
+                                text = walksTodayText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 } else {
                     Row(
@@ -652,13 +712,19 @@ fun LoopTimerScreen(
 
         if (timerState.isRunning) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val (icon, label) = when {
+                timerState.isWalking -> Icons.Default.Flag to strings.finishWalkButton
+                isWaitingForConfirmation && walkModeEnabled -> Icons.Default.Check to strings.startWalkButton
                 isWaitingForConfirmation -> Icons.Default.Check to strings.okButton
                 timerState.isPaused -> Icons.Default.PlayArrow to strings.resumeButton
                 else -> Icons.Default.Pause to strings.pauseButton
             }
             Button(
                 onClick = {
-                    if (isWaitingForConfirmation) {
+                    if (timerState.isWalking) {
+                        context.startService(
+                            Intent(context, TimerService::class.java).setAction(TimerService.ACTION_WALK_END)
+                        )
+                    } else if (isWaitingForConfirmation) {
                         confirmLap()
                     } else {
                         val intent = Intent(context, TimerService::class.java).setAction(
@@ -900,6 +966,47 @@ fun LoopTimerScreen(
                         )
                     }
                 )
+
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+                ListItem(
+                    headlineContent = { Text(strings.walkModeTitle) },
+                    supportingContent = {
+                        Text(if (timerState.isRunning) strings.walkModeLocked else strings.walkModeSubtitle)
+                    },
+                    leadingContent = {
+                        Icon(Icons.Default.DirectionsWalk, contentDescription = null)
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = walkModeEnabled,
+                            enabled = !timerState.isRunning,
+                            onCheckedChange = {
+                                walkModeEnabled = it
+                                settings.walkModeEnabled = it
+                            }
+                        )
+                    }
+                )
+
+                if (walkModeEnabled) {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+                    ListItem(
+                        headlineContent = { Text(strings.walkHistoryTitle) },
+                        leadingContent = {
+                            Icon(Icons.Default.History, contentDescription = null)
+                        },
+                        trailingContent = {
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier.clickable { showWalkHistory = true }
+                    )
+                }
             }
 
             val screenAndLanguageSettings: @Composable () -> Unit = {
@@ -1117,6 +1224,10 @@ fun LoopTimerScreen(
         )
     }
 
+    if (showWalkHistory) {
+        WalkHistorySheet(settings, onDismiss = { showWalkHistory = false }, onChanged = { walksRefresh++ })
+    }
+
     if (showSoundSheet) {
         SoundBrowserSheet(
             settings = settings,
@@ -1149,7 +1260,7 @@ fun LoopTimerScreen(
             onDismissRequest = {},
             dismissLabel = strings.stopButton,
             onDismissClick = { showStopDialog = true },
-            confirmLabel = strings.okButton,
+            confirmLabel = if (walkModeEnabled) strings.startWalkButton else strings.okButton,
             confirmIcon = Icons.Default.Check,
             onConfirm = ::confirmLap
         ) {
@@ -1170,8 +1281,94 @@ fun LoopTimerScreen(
                 context.startService(Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP))
             }
         ) {
-            Text(strings.stopDialogBody, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (timerState.isWalking) strings.stopDialogBodyWalking else strings.stopDialogBody,
+                style = MaterialTheme.typography.bodyLarge
+            )
         }
+    }
+}
+
+// История прогулок по суткам. Долгое нажатие на прогулку — удалить (с подтверждением).
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun WalkHistorySheet(settings: SettingsManager, onDismiss: () -> Unit, onChanged: () -> Unit) {
+    val strings = LocalAppStrings.current
+    val zone = ZoneId.systemDefault()
+    val locale = Locale(settings.language.code)
+    var walks by remember { mutableStateOf(settings.loadWalks()) }
+    var toDelete by remember { mutableStateOf<Walk?>(null) }
+    val groups = groupByDay(walks, zone)
+    val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+    val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = strings.walkHistoryTitle,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (groups.isEmpty()) {
+                Text(
+                    text = strings.walkHistoryEmpty,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    groups.forEach { (day, list) ->
+                        item {
+                            Text(
+                                text = "${day.format(dayFormat)} — ${formatDuration(list.sumOf { it.durationMs })}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                            )
+                        }
+                        items(list) { w ->
+                            val from = Instant.ofEpochMilli(w.startEpochMs).atZone(zone).format(timeFormat)
+                            val to = Instant.ofEpochMilli(w.endEpochMs).atZone(zone).format(timeFormat)
+                            Text(
+                                text = "$from–$to · ${formatDuration(w.durationMs)}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(onClick = {}, onLongClick = { toDelete = w })
+                                    .padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    toDelete?.let { w ->
+        AppDialog(
+            icon = Icons.Default.Delete,
+            title = strings.deleteWalkTitle,
+            onDismissRequest = { toDelete = null },
+            dismissLabel = strings.cancel,
+            confirmLabel = strings.deleteButton,
+            confirmIcon = Icons.Default.Delete,
+            destructive = true,
+            onConfirm = {
+                settings.deleteWalk(w)
+                walks = settings.loadWalks()
+                toDelete = null
+                onChanged()
+            }
+        )
     }
 }
 

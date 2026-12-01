@@ -50,7 +50,9 @@ data class TimerUiState(
     val lapCount: Int = 1,
     val totalIntervalMillis: Long = 0L,
     val remainingMillis: Long = 0L,
-    val totalElapsedMillis: Long = 0L
+    val totalElapsedMillis: Long = 0L,
+    val isWalking: Boolean = false,
+    val walkStartElapsed: Long = 0L
 )
 
 class TimerService : Service() {
@@ -83,6 +85,12 @@ class TimerService : Service() {
     private var currentLap: Int = 1
     private var isWaitingOk: Boolean = false
 
+    // прогулка (режим прогулок): после сигнала идёт секундомер, звук продолжает играть
+    private var isWalking: Boolean = false
+    private var walkStartElapsed: Long = 0L
+    private var walkStartEpochMs: Long = 0L
+    private var walkPersistJob: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         settings = SettingsManager(this)
@@ -99,8 +107,10 @@ class TimerService : Service() {
                     startSession(chosen)
                 }
             }
-            ACTION_OK -> {
-                confirmNextLap()
+            ACTION_OK -> when {
+                isWalking -> Unit // на прогулке «ОК» не действует
+                settings.walkModeEnabled && isWaitingOk -> startWalk()
+                else -> confirmNextLap()
             }
             // системная побудка на конец круга: телефон мог спать и отсчёт стоял —
             // сигналим сразу. Если Android выгрузил процесс — сначала поднимаем сессию
@@ -113,6 +123,7 @@ class TimerService : Service() {
                     stopSession()
                 }
             }
+            ACTION_WALK_END -> finishWalk(startNextLap = true)
             ACTION_PAUSE -> pauseSession()
             ACTION_RESUME -> resumeSession()
             ACTION_STOP -> {
@@ -130,6 +141,7 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         tickerJob?.cancel()
+        walkPersistJob?.cancel()
         stopAlerts()
         releaseWakeLock()
         serviceScope.cancel()
@@ -178,11 +190,17 @@ class TimerService : Service() {
 
         stopAlerts()
         isWaitingOk = false
+        beginNextLap(now)
+    }
+
+    /** Общий хвост: начать следующий круг (после «ОК» или после конца прогулки). */
+    private fun beginNextLap(now: Long) {
         currentLap += 1
         lapStartElapsed = now
 
         _state.value = _state.value.copy(
             isWaitingOk = false,
+            isWalking = false,
             lapCount = currentLap,
             remainingMillis = intervalMillis
         )
@@ -193,7 +211,52 @@ class TimerService : Service() {
         startTicker()
     }
 
+    /** Конец прогулки: звук стоп, прогулка в историю, дальше новый круг (или стоп всей сессии). */
+    private fun finishWalk(startNextLap: Boolean) {
+        if (!isWalking) return
+        walkPersistJob?.cancel()
+        stopSound() // место в папке сохранится внутри
+        settings.addWalk(Walk(walkStartEpochMs, System.currentTimeMillis()))
+        isWalking = false
+        if (startNextLap) beginNextLap(SystemClock.elapsedRealtime())
+    }
+
+    /** Режим прогулок: «ОК» после сигнала начинает прогулку. Звук играет дальше, вибрация и вспышка стоп. */
+    private fun startWalk() {
+        if (!_state.value.isRunning || !isWaitingOk) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (waitingStartElapsed > 0L) {
+            accumulatedPausedMillis += (now - waitingStartElapsed).coerceAtLeast(0L)
+            waitingStartElapsed = 0L
+        }
+
+        stopEffects()
+        isWaitingOk = false
+        isWalking = true
+        walkStartElapsed = now
+        walkStartEpochMs = System.currentTimeMillis()
+        acquireWakeLock(timeoutMs = 4 * 60 * 60 * 1000L)
+        _state.value = _state.value.copy(isWaitingOk = false, isWalking = true, walkStartElapsed = now)
+        updateNotification(0L)
+        persist()
+        startWalkPersister()
+    }
+
+    // Пока идёт прогулка, раз в минуту обновляем сохранённую сессию: из неё берётся
+    // «последний момент жизни» на случай перезагрузки телефона
+    private fun startWalkPersister() {
+        walkPersistJob?.cancel()
+        walkPersistJob = serviceScope.launch {
+            while (isActive) {
+                delay(60_000L)
+                persist()
+            }
+        }
+    }
+
     private fun pauseSession() {
+        if (isWalking) return
         if (!_state.value.isRunning || isWaitingOk || pausedAtElapsed != null) return
 
         val now = SystemClock.elapsedRealtime()
@@ -246,7 +309,10 @@ class TimerService : Service() {
                 accumulatedPausedMs = accumulatedPausedMillis,
                 pausedAtElapsed = pausedAtElapsed,
                 waitingSinceElapsed = if (isWaitingOk) waitingStartElapsed else null,
-                savedAtElapsed = SystemClock.elapsedRealtime()
+                savedAtElapsed = SystemClock.elapsedRealtime(),
+                walkStartElapsed = if (isWalking) walkStartElapsed else null,
+                walkStartEpochMs = if (isWalking) walkStartEpochMs else null,
+                savedAtEpochMs = System.currentTimeMillis()
             )
         )
     }
@@ -256,6 +322,10 @@ class TimerService : Service() {
         val now = SystemClock.elapsedRealtime()
         val saved = settings.loadSession()
         if (saved == null || !canRestore(saved, now)) {
+            // телефон перезагрузился во время прогулки — сохраняем её до последнего сохранения сессии
+            if (saved?.walkStartEpochMs != null && saved.savedAtEpochMs > saved.walkStartEpochMs) {
+                settings.addWalk(Walk(saved.walkStartEpochMs, saved.savedAtEpochMs)) // конец — последнее сохранение, не «сейчас»
+            }
             settings.clearSession()
             return false
         }
@@ -267,6 +337,9 @@ class TimerService : Service() {
         pausedAtElapsed = saved.pausedAtElapsed
         isWaitingOk = saved.waitingSinceElapsed != null
         waitingStartElapsed = saved.waitingSinceElapsed ?: 0L
+        isWalking = saved.walkStartElapsed != null
+        walkStartElapsed = saved.walkStartElapsed ?: 0L
+        walkStartEpochMs = saved.walkStartEpochMs ?: 0L
 
         val lapEnd = lapStartElapsed + intervalMillis
         val state = restoreState(saved, now)
@@ -283,7 +356,9 @@ class TimerService : Service() {
             lapCount = currentLap,
             totalIntervalMillis = intervalMillis,
             remainingMillis = remaining,
-            totalElapsedMillis = activeElapsedAt(frozenAt)
+            totalElapsedMillis = activeElapsedAt(frozenAt),
+            isWalking = isWalking,
+            walkStartElapsed = walkStartElapsed
         )
         // Android 12+ может не разрешить снова стать постоянной службой из фона —
         // тогда хотя бы показываем обычное уведомление, отсчёт продолжается
@@ -304,17 +379,24 @@ class TimerService : Service() {
                 triggerAlerts()
             }
             RestoreState.PAUSED -> Unit
+            RestoreState.WALKING -> {
+                acquireWakeLock(timeoutMs = 4 * 60 * 60 * 1000L)
+                startSound() // только звук, без вибрации и вспышки
+                startWalkPersister()
+            }
         }
         return true
     }
 
     private fun stopSession() {
+        if (isWalking) finishWalk(startNextLap = false) // прогулка сохранится в истории
         tickerJob?.cancel()
         cancelLapAlarm()
         stopAlerts()
         releaseWakeLock()
 
         isWaitingOk = false
+        isWalking = false
         pausedAtElapsed = null
         currentLap = 1
         _state.value = TimerUiState()
@@ -360,6 +442,7 @@ class TimerService : Service() {
 
     /** Сработала системная побудка. Круг уже кончился — сигналим; пришла чуть раньше — переставляем. */
     private fun onLapAlarm() {
+        if (isWalking) return
         if (isWaitingOk || pausedAtElapsed != null) return
         val lapEndElapsed = lapStartElapsed + intervalMillis
         if (SystemClock.elapsedRealtime() >= lapEndElapsed - 500L) {
@@ -461,7 +544,7 @@ class TimerService : Service() {
     }
 
     /** Звук должен играть, пока ждём «ОК». */
-    private fun soundShouldPlay(): Boolean = isWaitingOk
+    private fun soundShouldPlay(): Boolean = isWaitingOk || isWalking
 
     private fun playSingleUri(uri: Uri) {
         try {
@@ -761,13 +844,13 @@ class TimerService : Service() {
 
     // Не даём процессору уснуть до конца текущего круга (+1 час запаса).
     // Вызывается на каждом круге заново, поэтому длинные сессии не упираются в лимит.
-    private fun acquireWakeLock() {
+    private fun acquireWakeLock(timeoutMs: Long = intervalMillis + 60 * 60 * 1000L) {
         releaseWakeLock()
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LoopTimer:ServiceWakeLock").apply {
                 setReferenceCounted(false)
-                acquire(intervalMillis + 60 * 60 * 1000L)
+                acquire(timeoutMs)
             }
         } catch (_: Exception) {
         }
@@ -809,23 +892,32 @@ class TimerService : Service() {
 
         val strings = settings.getStrings()
         val paused = pausedAtElapsed != null
-        val countingDown = !isWaitingOk && !paused
+        val walking = isWalking
+        val countingDown = !isWaitingOk && !paused && !walking
         val lap = "${strings.lapPrefix}$currentLap"
         val status = when {
+            walking -> "${strings.walkStatus} • $lap"
             isWaitingOk -> "$lap • ${strings.lapEndedStatus}"
             paused -> "$lap • ${strings.pausedStatus}"
             else -> lap
         }
         val (action, icon, label) = when {
+            walking -> Triple(ACTION_WALK_END, R.drawable.ic_notification_finish, strings.finishWalkButton)
+            isWaitingOk && settings.walkModeEnabled ->
+                Triple(ACTION_OK, R.drawable.ic_notification_ok, strings.startWalkButton)
             isWaitingOk -> Triple(ACTION_OK, R.drawable.ic_notification_ok, strings.okButton)
             paused -> Triple(ACTION_RESUME, R.drawable.ic_notification_resume, strings.resumeButton)
             else -> Triple(ACTION_PAUSE, R.drawable.ic_notification_pause, strings.pauseButton)
         }
         val displayTime = formatDuration(((remainingMs + 999L) / 1000L) * 1000L)
         val content = RemoteViews(packageName, R.layout.notification_timer).apply {
-            setViewVisibility(R.id.notification_countdown, if (countingDown) View.VISIBLE else View.GONE)
-            setViewVisibility(R.id.notification_fixed_time, if (countingDown) View.GONE else View.VISIBLE)
-            if (countingDown) {
+            setViewVisibility(R.id.notification_countdown, if (countingDown || walking) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.notification_fixed_time, if (countingDown || walking) View.GONE else View.VISIBLE)
+            if (walking) {
+                // секундомер прогулки идёт вверх от начала прогулки
+                setChronometerCountDown(R.id.notification_countdown, false)
+                setChronometer(R.id.notification_countdown, walkStartElapsed, null, true)
+            } else if (countingDown) {
                 setChronometerCountDown(R.id.notification_countdown, true)
                 setChronometer(R.id.notification_countdown, lapStartElapsed + intervalMillis, null, true)
             } else {
@@ -840,7 +932,7 @@ class TimerService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_timer)
-            .setContentText(if (countingDown) status else "$displayTime • $status")
+            .setContentText(if (countingDown || walking) status else "$displayTime • $status")
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
             // Android 12+ по умолчанию прячет уведомление сервиса первые 10 секунд
@@ -870,6 +962,7 @@ class TimerService : Service() {
         const val ACTION_PAUSE = "io.github.sergek76.looptimer.action.PAUSE"
         const val ACTION_RESUME = "io.github.sergek76.looptimer.action.RESUME"
         const val ACTION_STOP = "io.github.sergek76.looptimer.action.STOP"
+        const val ACTION_WALK_END = "io.github.sergek76.looptimer.action.WALK_END"
         const val ACTION_REFRESH = "io.github.sergek76.looptimer.action.REFRESH"
         const val ACTION_LAP_ALARM = "io.github.sergek76.looptimer.action.LAP_ALARM"
         const val EXTRA_INTERVAL_MS = "io.github.sergek76.looptimer.extra.INTERVAL_MS"

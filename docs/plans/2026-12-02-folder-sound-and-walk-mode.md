@@ -331,7 +331,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 3A. Чистая логика и хранение
 
-- [ ] **3.1 Новый файл `WalkLog.kt` — чистый Kotlin + `java.time` (доступен на minSdk 26):**
+- [x] **3.1 Новый файл `WalkLog.kt` — чистый Kotlin + `java.time` (доступен на minSdk 26):**
   ```kotlin
   data class Walk(val startEpochMs: Long, val endEpochMs: Long) {
       val durationMs: Long get() = (endEpochMs - startEpochMs).coerceAtLeast(0L)
@@ -352,13 +352,13 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     - порядок групп и порядок внутри суток;
     - `walksOn`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.2 Хранение в `SettingsManager.kt`.**
+- [x] **3.2 Хранение в `SettingsManager.kt`.**
   - `walkModeEnabled: Boolean` — ключ `walk_mode_enabled`, по умолчанию `false`.
   - Отдельные `private val walkPrefs = context.getSharedPreferences("loop_timer_walks", Context.MODE_PRIVATE)`. Не в сессии: `clearSession()` не должен стирать историю.
   - `fun loadWalks(): List<Walk> = parseWalks(walkPrefs.getString("walks", null))`.
   - `fun addWalk(w: Walk)` и `fun deleteWalk(w: Walk)`: прочитать, изменить список, записать `serializeWalks(...)`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.3 Сессия помнит прогулку.**
+- [x] **3.3 Сессия помнит прогулку.**
   - `TimerMath.kt`, в конец `SavedSession` добавить поля со значениями по умолчанию (чтобы старые вызовы в тестах собирались):
     ```kotlin
     val walkStartElapsed: Long? = null,
@@ -375,7 +375,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 3B. Строки (нужны дальше в службе и шторке)
 
-- [ ] **3.4a Строки — в `AppStrings` и во все 9 языков:**
+- [x] **3.4a Строки — в `AppStrings` и во все 9 языков:**
   - `walkModeTitle` — «Режим прогулок»;
   - `walkModeSubtitle` — «После сигнала — прогулка с секундомером»;
   - `walkModeLocked` — «Остановите таймер, чтобы переключить»;
@@ -392,7 +392,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 3C. Логика службы (`TimerService.kt`)
 
-- [ ] **3.4 Состояние прогулки.**
+- [x] **3.4 Состояние прогулки.**
   - В `TimerUiState` добавить `isWalking: Boolean = false` и `walkStartElapsed: Long = 0L`.
   - Поля службы: `isWalking = false`, `walkStartElapsed = 0L`, `walkStartEpochMs = 0L`.
   - В `persist()` передавать:
@@ -401,7 +401,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
   - `soundShouldPlay()` теперь `isWaitingOk || isWalking`.
   - В `acquireWakeLock` добавить параметр `timeoutMs: Long = intervalMillis + 60 * 60 * 1000L`. Существующие вызовы не менять.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.5 Начало прогулки.**
+- [x] **3.5 Начало прогулки.**
   - В `onStartCommand`, ветка `ACTION_OK`:
     ```kotlin
     ACTION_OK -> when {
@@ -419,7 +419,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     6. `updateNotification(0L)`, `persist()`.
     7. Запустить сохранение сессии во время прогулки: `walkPersistJob = serviceScope.launch { while (isActive) { delay(60_000L); persist() } }`. Поле `walkPersistJob: Job?` новое. Это держит `savedAtEpochMs` свежим (нужно в 3.9).
   - **Проверка:** `EXIT=0`.
-- [ ] **3.6 Конец прогулки и следующий круг.**
+- [x] **3.6 Конец прогулки и следующий круг.**
   - Вынести общий хвост `confirmNextLap` в `beginNextLap(now: Long)`: `currentLap += 1`, `lapStartElapsed = now`, `_state` (`isWaitingOk = false`, `isWalking = false`, `lapCount`, `remainingMillis = intervalMillis`), `acquireWakeLock()`, `updateNotification(intervalMillis)`, `persist()`, `scheduleLapAlarm()`, `startTicker()`. `confirmNextLap` вызывает его после `stopAlerts()` и `isWaitingOk = false`.
   - Новая константа `ACTION_WALK_END = "io.github.sergek76.looptimer.action.WALK_END"`, ветка в `onStartCommand`: `ACTION_WALK_END -> finishWalk(startNextLap = true)`.
   - `finishWalk(startNextLap: Boolean)`:
@@ -430,14 +430,14 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     5. `isWalking = false`.
     6. Если `startNextLap` — `beginNextLap(SystemClock.elapsedRealtime())`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.7 Стоп во время прогулки сохраняет её.** Первой строкой `stopSession()`: `if (isWalking) finishWalk(startNextLap = false)`. Ещё `stopSession()` ставит `isWalking = false`. `_state` и так сбрасывается в `TimerUiState()`.
+- [x] **3.7 Стоп во время прогулки сохраняет её.** Первой строкой `stopSession()`: `if (isWalking) finishWalk(startNextLap = false)`. Ещё `stopSession()` ставит `isWalking = false`. `_state` и так сбрасывается в `TimerUiState()`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.8 Защиты.**
+- [x] **3.8 Защиты.**
   - `onLapAlarm()`: в начало `if (isWalking) return`.
   - `pauseSession()`: в начало `if (isWalking) return`.
   - `onDestroy()`: добавить `walkPersistJob?.cancel()`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.9 Восстановление после выгрузки процесса.** В `restoreSession()`:
+- [x] **3.9 Восстановление после выгрузки процесса.** В `restoreSession()`:
   1. Там, где восстанавливаются поля из `saved` (до `_state.value = TimerUiState(...)`), добавить:
      - `isWalking = saved.walkStartElapsed != null`;
      - `walkStartElapsed = saved.walkStartElapsed ?: 0L`;
@@ -454,7 +454,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 3D. Шторка
 
-- [ ] **3.10 Иконка финиша** — новый `res/drawable/ic_notification_finish.xml`:
+- [x] **3.10 Иконка финиша** — новый `res/drawable/ic_notification_finish.xml`:
   ```xml
   <vector xmlns:android="http://schemas.android.com/apk/res/android"
       android:width="24dp" android:height="24dp"
@@ -464,7 +464,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
   ```
   Перед этим открыть `ic_notification_ok.xml`. Если там другие `width`/`height`/`viewport`, взять их; цвет оставить `#1E2B51`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.11 `buildNotification` для прогулки.**
+- [x] **3.11 `buildNotification` для прогулки.**
   - Завести `val walking = isWalking`. Поменять `countingDown` на `!isWaitingOk && !paused && !walking`.
   - **Статус:** первой веткой `walking -> "${strings.walkStatus} • $lap"`.
   - **Кнопка**, первыми ветками `when` для `(action, icon, label)`:
@@ -479,7 +479,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 3E. Интерфейс (`MainActivity.kt`)
 
-- [ ] **3.12 Переключатель в настройках.**
+- [x] **3.12 Переключатель в настройках.**
   - В `signalSettings`, после строки «Вспышка», добавить `HorizontalDivider` и `ListItem` по образцу «Вспышки»:
     - иконка `Icons.Default.DirectionsWalk`;
     - заголовок `walkModeTitle`;
@@ -488,7 +488,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     - состояние `var walkModeEnabled by remember { mutableStateOf(settings.walkModeEnabled) }` — рядом с `flashEnabled`.
   - Ниже, только при `walkModeEnabled`: `ListItem` с заголовком `walkHistoryTitle`, иконкой `Icons.Default.History` и `ChevronRight` в `trailingContent`. `Modifier.clickable { showWalkHistory = true }`, где `var showWalkHistory by rememberSaveable { mutableStateOf(false) }`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.13 Главный экран во время прогулки.**
+- [x] **3.13 Главный экран во время прогулки.**
   - Внутри `LoopTimerScreen` (после `timerState`):
     ```kotlin
     val nowElapsed by produceState(SystemClock.elapsedRealtime(), timerState.isWalking) {
@@ -514,7 +514,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
   - **Окно «круг закончился» поверх настроек:** `confirmLabel = if (settings.walkModeEnabled) strings.startWalkButton else strings.okButton`.
   - **Диалог стопа:** тело — `if (timerState.isWalking) strings.stopDialogBodyWalking else strings.stopDialogBody`.
   - **Проверка:** `EXIT=0`.
-- [ ] **3.14 Экран истории.**
+- [x] **3.14 Экран истории.**
   - Новая функция в `MainActivity.kt`:
     ```kotlin
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -545,7 +545,9 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
   5. Выключить режим → всё как раньше. Пока таймер идёт, переключатель неактивен.
 
   Отметить `[x]` только после подтверждения пользователя.
-- [ ] **Коммит этапа 3:** `Add walk mode with stopwatch and daily walk history`.
+
+  **Статус: ждёт проверки пользователем на телефоне.**
+- [x] **Коммит этапа 3:** `Add walk mode with stopwatch and daily walk history`.
 
 ## Этап 4. Документы
 

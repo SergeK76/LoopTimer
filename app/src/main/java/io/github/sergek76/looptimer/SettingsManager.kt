@@ -64,6 +64,9 @@ class SettingsManager(context: Context) {
             .putLong("paused_at", s.pausedAtElapsed ?: -1L)
             .putLong("waiting_since", s.waitingSinceElapsed ?: -1L)
             .putLong("saved_at", s.savedAtElapsed)
+            .putLong("walk_start", s.walkStartElapsed ?: -1L)
+            .putLong("walk_start_epoch", s.walkStartEpochMs ?: -1L)
+            .putLong("saved_at_epoch", s.savedAtEpochMs)
             .apply()
     }
 
@@ -77,7 +80,10 @@ class SettingsManager(context: Context) {
             accumulatedPausedMs = sessionPrefs.getLong("paused_total", 0L),
             pausedAtElapsed = sessionPrefs.getLong("paused_at", -1L).takeIf { it >= 0L },
             waitingSinceElapsed = sessionPrefs.getLong("waiting_since", -1L).takeIf { it >= 0L },
-            savedAtElapsed = sessionPrefs.getLong("saved_at", 0L)
+            savedAtElapsed = sessionPrefs.getLong("saved_at", 0L),
+            walkStartElapsed = sessionPrefs.getLong("walk_start", -1L).takeIf { it >= 0L },
+            walkStartEpochMs = sessionPrefs.getLong("walk_start_epoch", -1L).takeIf { it >= 0L },
+            savedAtEpochMs = sessionPrefs.getLong("saved_at_epoch", 0L)
         )
     }
 
@@ -150,6 +156,26 @@ class SettingsManager(context: Context) {
             }
             e.apply()
         }
+
+    // Режим прогулок: после сигнала — прогулка с секундомером
+    var walkModeEnabled: Boolean
+        get() = prefs.getBoolean("walk_mode_enabled", false)
+        set(value) = prefs.edit().putBoolean("walk_mode_enabled", value).apply()
+
+    // История прогулок — отдельно от сессии: clearSession() её не стирает
+    private val walkPrefs = context.getSharedPreferences("loop_timer_walks", Context.MODE_PRIVATE)
+
+    fun loadWalks(): List<Walk> = parseWalks(walkPrefs.getString("walks", null))
+
+    fun addWalk(w: Walk) {
+        walkPrefs.edit().putString("walks", serializeWalks(loadWalks() + w)).apply()
+    }
+
+    fun deleteWalk(w: Walk) {
+        val list = loadWalks().toMutableList()
+        list.remove(w) // одну запись, даже если есть полный двойник
+        walkPrefs.edit().putString("walks", serializeWalks(list)).apply()
+    }
 
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)

@@ -16,6 +16,12 @@ class TimerMathTest {
     ) = SavedSession(interval, 2, lapStart, 0L, 0L, pausedAt, waitingSince, savedAt)
 
     @Test
+    fun restoreState_walking() {
+        val walking = session().copy(walkStartElapsed = 1L)
+        assertEquals(RestoreState.WALKING, restoreState(walking, now = 9_000L))
+    }
+
+    @Test
     fun activeElapsed_excludesPausesAndWaiting() {
         assertEquals(50_000L, activeElapsed(now = 80_000L, sessionStart = 10_000L, accumulatedPausedMs = 20_000L))
         assertEquals(0L, activeElapsed(now = 5_000L, sessionStart = 10_000L, accumulatedPausedMs = 0L))
