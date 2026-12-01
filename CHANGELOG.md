@@ -4,6 +4,9 @@
 
 - The end of each lap now uses an Android alarm clock wake-up, so the signal arrives on time with the screen off and in battery saver mode (Huawei/EMUI included). An alarm icon shows in the status bar while a lap runs.
 - On first launch the app asks once to run without battery restrictions.
+- Stop now exists only inside the app and asks for confirmation; the Stop button is gone from the notification.
+- Signal from a folder: pick a folder and its audio files play one after another in natural order (2 before 10), like an audiobook. The signal resumes where it stopped, and a "Start folder over" button resets it. The folder plays as an alarm, so it is audible in silent mode.
+- Walk mode (off by default, in Settings): after the signal, the notification button starts a walk with a stopwatch while the sound keeps playing; a finish flag ends the walk and starts the next lap. Walks are saved by calendar day (a walk belongs to the day it started), shown in a history screen, and can be deleted with a long press. Stopping during a walk saves it.
 
 ## 1.1
 
