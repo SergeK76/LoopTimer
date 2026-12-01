@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2
 
 - The end of each lap now uses an Android alarm clock wake-up, so the signal arrives on time with the screen off and in battery saver mode (Huawei/EMUI included). An alarm icon shows in the status bar while a lap runs.
 - On first launch the app asks once to run without battery restrictions.
