@@ -1085,23 +1085,6 @@ fun LoopTimerScreen(
         )
     }
 
-    if (showStopDialog) {
-        AppDialog(
-            icon = Icons.Default.Stop,
-            title = strings.stopDialogTitle,
-            onDismissRequest = { showStopDialog = false },
-            dismissLabel = strings.cancel,
-            confirmLabel = strings.stopButton,
-            confirmIcon = Icons.Default.Stop,
-            onConfirm = {
-                showStopDialog = false
-                context.startService(Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP))
-            }
-        ) {
-            Text(strings.stopDialogBody, style = MaterialTheme.typography.bodyLarge)
-        }
-    }
-
     if (showSoundSheet) {
         SoundBrowserSheet(
             settings = settings,
@@ -1125,14 +1108,29 @@ fun LoopTimerScreen(
             title = "${strings.lapPrefix}${timerState.lapCount}",
             onDismissRequest = {},
             dismissLabel = strings.stopButton,
-            onDismissClick = {
-                context.startService(Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP))
-            },
+            onDismissClick = { showStopDialog = true },
             confirmLabel = strings.okButton,
             confirmIcon = Icons.Default.Check,
             onConfirm = ::confirmLap
         ) {
             Text(strings.lapEndedStatus, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+
+    if (showStopDialog) {
+        AppDialog(
+            icon = Icons.Default.Stop,
+            title = strings.stopDialogTitle,
+            onDismissRequest = { showStopDialog = false },
+            dismissLabel = strings.cancel,
+            confirmLabel = strings.stopButton,
+            confirmIcon = Icons.Default.Stop,
+            onConfirm = {
+                showStopDialog = false
+                context.startService(Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP))
+            }
+        ) {
+            Text(strings.stopDialogBody, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

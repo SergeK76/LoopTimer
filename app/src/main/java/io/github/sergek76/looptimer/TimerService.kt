@@ -651,8 +651,6 @@ class TimerService : Service() {
             setImageViewResource(R.id.notification_primary, icon)
             setContentDescription(R.id.notification_primary, label)
             setOnClickPendingIntent(R.id.notification_primary, notificationAction(action))
-            setContentDescription(R.id.notification_stop, strings.stopButton)
-            setOnClickPendingIntent(R.id.notification_stop, notificationAction(ACTION_STOP))
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
