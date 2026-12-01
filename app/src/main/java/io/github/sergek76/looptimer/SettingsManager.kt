@@ -120,6 +120,37 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("flash_enabled", false)
         set(value) = prefs.edit().putBoolean("flash_enabled", value).apply()
 
+    // Сигнал из папки: играем файлы папки по порядку, место запоминается
+    var soundSourceIsFolder: Boolean
+        get() = prefs.getBoolean("sound_source_folder", false)
+        set(value) = prefs.edit().putBoolean("sound_source_folder", value).apply()
+
+    var soundFolderUri: String?
+        get() = prefs.getString("sound_folder_uri", null)
+        set(value) = prefs.edit().putString("sound_folder_uri", value).apply()
+
+    var soundFolderTitle: String?
+        get() = prefs.getString("sound_folder_title", null)
+        set(value) = prefs.edit().putString("sound_folder_title", value).apply()
+
+    var folderPosition: FolderPosition?
+        get() {
+            val uri = prefs.getString("folder_position_uri", null) ?: return null
+            val name = prefs.getString("folder_track_name", null) ?: return null
+            return FolderPosition(uri, name, prefs.getLong("folder_position_ms", 0L))
+        }
+        set(value) {
+            val e = prefs.edit()
+            if (value == null) {
+                e.remove("folder_position_uri").remove("folder_track_name").remove("folder_position_ms")
+            } else {
+                e.putString("folder_position_uri", value.folderUri)
+                    .putString("folder_track_name", value.trackName)
+                    .putLong("folder_position_ms", value.positionMs)
+            }
+            e.apply()
+        }
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()

@@ -18,6 +18,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -65,6 +66,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -363,6 +365,9 @@ fun LoopTimerScreen(
     var flashEnabled by remember { mutableStateOf(settings.flashEnabled) }
     var displayMode by remember { mutableStateOf(settings.displayMode) }
     var ringtoneTitle by remember { mutableStateOf(settings.getRingtoneTitle(context, strings)) }
+    var soundSourceIsFolder by remember { mutableStateOf(settings.soundSourceIsFolder) }
+    var soundFolderTitle by remember { mutableStateOf(settings.soundFolderTitle ?: "") }
+    var folderPosRefresh by remember { mutableIntStateOf(0) }
     var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     var showStopDialog by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -372,6 +377,10 @@ fun LoopTimerScreen(
     var showDeveloperPlanet by rememberSaveable { mutableStateOf(false) }
     var presetHintIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var openChoice by rememberSaveable { mutableStateOf<String?>(null) }
+    // место в папке читаем заново при открытии настроек и после «Начать сначала»
+    val folderPos = remember(folderPosRefresh, showSettings) {
+        settings.folderPosition?.takeIf { it.folderUri == settings.soundFolderUri }
+    }
 
     LaunchedEffect(currentLanguage, settings.ringtoneUri, settings.customRingtoneTitle) {
         ringtoneTitle = settings.getRingtoneTitle(context, strings)
@@ -795,7 +804,18 @@ fun LoopTimerScreen(
 
                 ListItem(
                     headlineContent = { Text(strings.soundTitle) },
-                    supportingContent = { Text(ringtoneTitle) },
+                    supportingContent = {
+                        if (soundSourceIsFolder) {
+                            Column {
+                                Text("${strings.folderPrefix}$soundFolderTitle")
+                                folderPos?.let {
+                                    Text("${strings.folderNowAt}${it.trackName} · ${formatDuration(it.positionMs)}")
+                                }
+                            }
+                        } else {
+                            Text(ringtoneTitle)
+                        }
+                    },
                     leadingContent = {
                         Icon(Icons.Default.Notifications, contentDescription = null)
                     },
@@ -824,6 +844,18 @@ fun LoopTimerScreen(
                         showSoundSheet = true
                     }
                 )
+
+                if (soundSourceIsFolder && !timerState.isRunning) {
+                    TextButton(
+                        onClick = {
+                            settings.folderPosition = null
+                            folderPosRefresh++
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    ) {
+                        Text(strings.folderRestart)
+                    }
+                }
 
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -1091,9 +1123,17 @@ fun LoopTimerScreen(
             currentTitle = ringtoneTitle,
             onConfirmLap = null,
             onDismiss = { showSoundSheet = false },
+            onFolderSelected = { title ->
+                soundSourceIsFolder = true
+                soundFolderTitle = title
+                folderPosRefresh++
+                showSoundSheet = false
+            },
             onSelected = { title, uriStr ->
                 settings.ringtoneUri = uriStr
                 settings.customRingtoneTitle = title
+                settings.soundSourceIsFolder = false
+                soundSourceIsFolder = false
                 ringtoneTitle = title
                 showSoundSheet = false
             }
@@ -1636,6 +1676,7 @@ fun SoundBrowserSheet(
     currentTitle: String,
     onConfirmLap: (() -> Unit)?,
     onDismiss: () -> Unit,
+    onFolderSelected: (String) -> Unit,
     onSelected: (String, String?) -> Unit
 ) {
     val context = LocalContext.current
@@ -1760,6 +1801,25 @@ fun SoundBrowserSheet(
         }
     }
 
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+            }
+            val id = try { DocumentsContract.getTreeDocumentId(uri) } catch (_: Exception) { "" }
+            val title = id.substringAfterLast(':').substringAfterLast('/').ifBlank { strings.folderFallbackTitle }
+            stopPreview()
+            settings.soundSourceIsFolder = true
+            settings.soundFolderUri = uri.toString()
+            settings.soundFolderTitle = title
+            settings.folderPosition = null
+            onFolderSelected(title) // экран обновляет подпись и закрывает окно
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             stopPreview()
@@ -1818,6 +1878,19 @@ fun SoundBrowserSheet(
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(strings.pickFromDevice)
+            }
+
+            OutlinedButton(
+                onClick = {
+                    stopPreview()
+                    folderPickerLauncher.launch(null)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Folder, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(strings.pickFolder)
             }
 
             if (selectedUri != null && soundOptions.none { it.uriString == selectedUri }) {

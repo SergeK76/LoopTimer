@@ -11,6 +11,8 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -61,6 +63,16 @@ class TimerService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var ringtone: Ringtone? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    // сигнал из папки
+    private var folderTreeUri: Uri? = null         // папка, которая играет сейчас; null — играет не папка
+    private var folderTracks: List<FolderTrack> = emptyList()
+    private var folderIndex: Int = 0
+    private var mediaPlayerPrepared = false        // true после onPrepared; false при создании/освобождении плеера
+    private var folderErrorStreak = 0
+    private var folderLoadJob: Job? = null
+    private var folderSaveJob: Job? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     private var intervalMillis: Long = 0L
     private var lapStartElapsed: Long = 0L
@@ -421,41 +433,7 @@ class TimerService : Service() {
             wakeScreenBriefly()
         }
 
-        val uriStr = settings.ringtoneUri
-        if (settings.soundEnabled && !uriStr.isNullOrBlank()) {
-            val uri = Uri.parse(uriStr)
-            try {
-                // звук готовится в фоне: медленный файл не подвесит кнопки и уведомление;
-                // если «ОК» нажали раньше, чем звук готов, он уже не заиграет
-                val mp = MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    setDataSource(applicationContext, uri)
-                    isLooping = true
-                }
-                mp.setOnPreparedListener { prepared ->
-                    if (isWaitingOk && mediaPlayer === prepared) prepared.start()
-                }
-                mp.setOnErrorListener { failed, _, _ ->
-                    if (mediaPlayer === failed) {
-                        mediaPlayer = null
-                        failed.release()
-                        if (isWaitingOk) playRingtoneFallback(uri)
-                    }
-                    true
-                }
-                mediaPlayer = mp
-                mp.prepareAsync()
-            } catch (_: Exception) {
-                mediaPlayer?.release()
-                mediaPlayer = null
-                playRingtoneFallback(uri)
-            }
-        }
+        startSound()
 
         alertJob = serviceScope.launch {
             while (isActive && isWaitingOk) {
@@ -467,6 +445,179 @@ class TimerService : Service() {
                 }
                 delay(1100L)
             }
+        }
+    }
+
+    /** Играть сигнал: папку или одиночную мелодию — как выбрано в настройках. */
+    private fun startSound() {
+        if (!settings.soundEnabled) return
+        val folder = settings.soundFolderUri
+        if (settings.soundSourceIsFolder && folder != null) {
+            playFolder(Uri.parse(folder))
+            return
+        }
+        val uriStr = settings.ringtoneUri
+        if (!uriStr.isNullOrBlank()) playSingleUri(Uri.parse(uriStr))
+    }
+
+    /** Звук должен играть, пока ждём «ОК». */
+    private fun soundShouldPlay(): Boolean = isWaitingOk
+
+    private fun playSingleUri(uri: Uri) {
+        try {
+            // звук готовится в фоне: медленный файл не подвесит кнопки и уведомление;
+            // если «ОК» нажали раньше, чем звук готов, он уже не заиграет
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                setDataSource(applicationContext, uri)
+                isLooping = true
+            }
+            mp.setOnPreparedListener { prepared ->
+                if (soundShouldPlay() && mediaPlayer === prepared) prepared.start()
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                if (mediaPlayer === failed) {
+                    mediaPlayer = null
+                    failed.release()
+                    if (soundShouldPlay()) playRingtoneFallback(uri)
+                }
+                true
+            }
+            mediaPlayer = mp
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            mediaPlayer?.release()
+            mediaPlayer = null
+            playRingtoneFallback(uri)
+        }
+    }
+
+    // Папка играет как будильник: громкость будильника, слышно и в беззвучном режиме
+    private val folderAttrs: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    // Короткая блокировка сна на время перехода между файлами: пауза между закрытием
+    // старого файла и стартом нового бывает на Huawei в режиме экономии
+    private val trackSwitchLock by lazy {
+        (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LoopTimer:TrackSwitch")
+            .apply { setReferenceCounted(false) }
+    }
+
+    private fun releaseTrackSwitchLock() {
+        try { if (trackSwitchLock.isHeld) trackSwitchLock.release() } catch (_: Exception) {}
+    }
+
+    private fun playFolder(treeUri: Uri) {
+        folderLoadJob = serviceScope.launch {
+            val tracks = withContext(Dispatchers.IO) { listFolderTracks(applicationContext, treeUri) }
+            if (!soundShouldPlay()) return@launch // пока читали — нажали ОК/Стоп
+            val start = resumePoint(tracks, treeUri.toString(), settings.folderPosition)
+            if (start == null) { // пусто или нет доступа
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { playSingleUri(it) }
+                return@launch
+            }
+            folderTreeUri = treeUri
+            folderTracks = tracks
+            folderErrorStreak = 0
+            requestFolderFocus()
+            playTrack(start.first, start.second)
+            startFolderSaver()
+        }
+    }
+
+    private fun requestFolderFocus() {
+        try {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(folderAttrs)
+                .build()
+            audioFocusRequest = request
+            // результат не проверяем: играем в любом случае
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).requestAudioFocus(request)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startFolderSaver() {
+        folderSaveJob?.cancel()
+        folderSaveJob = serviceScope.launch {
+            while (isActive) {
+                delay(10_000L)
+                saveFolderPosition()
+            }
+        }
+    }
+
+    private fun playTrack(index: Int, startMs: Long) {
+        try { trackSwitchLock.acquire(15_000L) } catch (_: Exception) {}
+        mediaPlayer?.let { old ->
+            mediaPlayer = null
+            try { old.release() } catch (_: Exception) {}
+        }
+        mediaPlayerPrepared = false
+        folderIndex = index
+        try {
+            val tree = folderTreeUri ?: return
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(folderAttrs)
+            mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+            mp.isLooping = false
+            mp.setDataSource(applicationContext, trackUri(tree, folderTracks[index].documentId))
+            mp.setOnPreparedListener { prepared ->
+                if (mediaPlayer !== prepared) return@setOnPreparedListener
+                mediaPlayerPrepared = true
+                folderErrorStreak = 0
+                if (startMs > 0L) {
+                    try { prepared.seekTo(startMs, MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) {}
+                }
+                if (soundShouldPlay()) prepared.start()
+                releaseTrackSwitchLock()
+            }
+            mp.setOnCompletionListener { done ->
+                if (mediaPlayer !== done) return@setOnCompletionListener
+                val next = nextIndex(folderIndex, folderTracks.size)
+                // место запоминаем сразу: следующий файл с начала
+                folderTreeUri?.let { tree2 ->
+                    if (tree2.toString() == settings.soundFolderUri) {
+                        settings.folderPosition = FolderPosition(tree2.toString(), folderTracks[next].name, 0L)
+                    }
+                }
+                playTrack(next, 0L)
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                if (mediaPlayer === failed) onTrackError()
+                true
+            }
+            mediaPlayer = mp
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            onTrackError()
+        }
+    }
+
+    /** Файл не открылся: пробуем следующий; если не открылся ни один — запасной системный будильник. */
+    private fun onTrackError() {
+        folderErrorStreak += 1
+        if (folderErrorStreak >= folderTracks.size) {
+            mediaPlayer?.let { mp ->
+                mediaPlayer = null
+                try { mp.release() } catch (_: Exception) {}
+            }
+            mediaPlayerPrepared = false
+            folderTreeUri = null
+            releaseTrackSwitchLock()
+            if (soundShouldPlay()) {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { playSingleUri(it) }
+            }
+        } else if (soundShouldPlay()) {
+            playTrack(nextIndex(folderIndex, folderTracks.size), 0L)
         }
     }
 
@@ -488,8 +639,26 @@ class TimerService : Service() {
     }
 
     private fun stopAlerts() {
+        stopEffects()
+        stopSound()
+    }
+
+    /** Вибрация и вспышка. Звук не трогает. */
+    private fun stopEffects() {
         alertJob?.cancel()
         alertJob = null
+        setTorchOffSafe()
+    }
+
+    /** Только звук (плеер и запасной рингтон). */
+    private fun stopSound() {
+        folderLoadJob?.cancel()
+        folderSaveJob?.cancel()
+        saveFolderPosition()
+        audioFocusRequest?.let {
+            try { (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it) } catch (_: Exception) {}
+        }
+        audioFocusRequest = null
         // плеер может быть ещё в подготовке — тогда stop() недоступен, но release() всё равно нужен
         mediaPlayer?.let { mp ->
             mediaPlayer = null
@@ -502,7 +671,23 @@ class TimerService : Service() {
         } finally {
             ringtone = null
         }
-        setTorchOffSafe()
+        mediaPlayerPrepared = false
+        folderTreeUri = null
+        releaseTrackSwitchLock()
+    }
+
+    /** Запомнить файл и место в нём — только если играет папка, которая выбрана сейчас. */
+    private fun saveFolderPosition() {
+        val tree = folderTreeUri ?: return
+        val mp = mediaPlayer ?: return
+        if (!mediaPlayerPrepared || folderIndex !in folderTracks.indices) return
+        if (tree.toString() != settings.soundFolderUri) return
+        try {
+            settings.folderPosition = FolderPosition(
+                tree.toString(), folderTracks[folderIndex].name, mp.currentPosition.toLong()
+            )
+        } catch (_: Exception) {
+        }
     }
 
     private fun vibratePulse() {

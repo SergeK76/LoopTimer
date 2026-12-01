@@ -119,7 +119,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 2A. Чистая логика и хранение
 
-- [ ] **2.1 Новый файл `FolderPlayback.kt` — только чистый Kotlin, без импортов `android.*`.**
+- [x] **2.1 Новый файл `FolderPlayback.kt` — только чистый Kotlin, без импортов `android.*`.**
   ```kotlin
   data class FolderTrack(val documentId: String, val name: String)
   data class FolderPosition(val folderUri: String, val trackName: String, val positionMs: Long)
@@ -150,7 +150,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     - `nextIndex`: по кругу и при `size = 0`;
     - `isAudioFile`: `("x.MP3", null)` → true, `("x.m4b", "application/octet-stream")` → true, `("x.txt", "text/plain")` → false.
   - **Проверка:** `EXIT=0`.
-- [ ] **2.2 Хранение в `SettingsManager.kt`.** Свойства по образцу соседних (`prefs`):
+- [x] **2.2 Хранение в `SettingsManager.kt`.** Свойства по образцу соседних (`prefs`):
   - `soundSourceIsFolder: Boolean` — ключ `sound_source_folder`, по умолчанию `false`;
   - `soundFolderUri: String?` — `sound_folder_uri`;
   - `soundFolderTitle: String?` — `sound_folder_title`;
@@ -161,7 +161,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 2B. Чтение папки (Android)
 
-- [ ] **2.3 Новый файл `FolderReader.kt`** (Android-код отдельно от чистого `FolderPlayback.kt`):
+- [x] **2.3 Новый файл `FolderReader.kt`** (Android-код отдельно от чистого `FolderPlayback.kt`):
   ```kotlin
   /** Аудиофайлы в самой папке (без вложенных), отсортированные. Любая ошибка → пустой список. */
   fun listFolderTracks(context: Context, treeUri: Uri): List<FolderTrack>
@@ -178,13 +178,13 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 2C. Воспроизведение в службе (`TimerService.kt`)
 
-- [ ] **2.4 Разделить `stopAlerts()`** на две функции:
+- [x] **2.4 Разделить `stopAlerts()`** на две функции:
   - `stopSound()` — всё про `mediaPlayer` и `ringtone`;
   - `stopEffects()` — `alertJob?.cancel()`, `alertJob = null`, `setTorchOffSafe()`.
 
   `stopAlerts()` остаётся и вызывает обе. Поведение не меняется.
   - **Проверка:** `EXIT=0`.
-- [ ] **2.5 Поля и сохранение места.**
+- [x] **2.5 Поля и сохранение места.**
   - Новые поля службы:
     ```kotlin
     private var folderTreeUri: Uri? = null         // папка, которая играет сейчас; null — играет не папка
@@ -206,7 +206,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     4. дальше освобождение плеера, как было;
     5. в конце `mediaPlayerPrepared = false`, `folderTreeUri = null`.
   - **Проверка:** `EXIT=0`.
-- [ ] **2.6 Вынести выбор звука из `triggerAlerts()`.**
+- [x] **2.6 Вынести выбор звука из `triggerAlerts()`.**
   - Перенести текущий код запуска одиночного звука (от `val uriStr = settings.ringtoneUri` до конца блока `if (settings.soundEnabled …)`) в две функции:
     - `playSingleUri(uri: Uri)` — сам `MediaPlayer` с `USAGE_ALARM` и `playRingtoneFallback` при ошибке;
     - `startSound()`:
@@ -223,7 +223,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
   - Добавить функцию `soundShouldPlay(): Boolean = isWaitingOk`. В 3.5 она станет `isWaitingOk || isWalking`.
   - Во **всех** местах одиночного звука, где сейчас проверяется `isWaitingOk` (в `setOnPreparedListener` и в `setOnErrorListener`), заменить проверку на `soundShouldPlay()`.
   - **Проверка:** `EXIT=0`, сигнал с одиночной мелодией работает как раньше.
-- [ ] **2.7 Воспроизведение папки.**
+- [x] **2.7 Воспроизведение папки.**
   - `playFolder(treeUri: Uri)`:
     ```kotlin
     folderLoadJob = serviceScope.launch {
@@ -271,7 +271,7 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
 
 ### 2D. Интерфейс выбора (`MainActivity.kt`, `Strings.kt`)
 
-- [ ] **2.8 Кнопка «Выбрать папку» и строка «Звук».**
+- [x] **2.8 Кнопка «Выбрать папку» и строка «Звук».**
   - **Новые строки** в `AppStrings` и **во всех 9 языках**:
     - `pickFolder` — «Выбрать папку»;
     - `folderPrefix` — «Папка: »;
@@ -324,7 +324,8 @@ export ANDROID_HOME=~/Library/Android/sdk && ./gradlew --offline testDebugUnitTe
     4. Следующий сигнал продолжает с того же места.
     5. Порядок файлов 1 → 2 → 10.
   - Отметить `[x]` только после подтверждения пользователя.
-- [ ] **Коммит этапа 2:** `Play the signal from a folder, resuming where it stopped`.
+  - **Статус: ждёт проверки пользователем на телефоне.**
+- [x] **Коммит этапа 2:** `Play the signal from a folder, resuming where it stopped`.
 
 ## Этап 3. Режим прогулок
 
