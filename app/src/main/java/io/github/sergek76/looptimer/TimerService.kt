@@ -1,5 +1,6 @@
 package io.github.sergek76.looptimer
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -89,6 +90,17 @@ class TimerService : Service() {
             ACTION_OK -> {
                 confirmNextLap()
             }
+            // системная побудка на конец круга: телефон мог спать и отсчёт стоял —
+            // сигналим сразу. Если Android выгрузил процесс — сначала поднимаем сессию
+            ACTION_LAP_ALARM -> {
+                if (_state.value.isRunning) onLapAlarm()
+                else if (!restoreSession()) {
+                    // службу подняли «на передний план» — Android требует показать уведомление,
+                    // даже если поднимать нечего; затем сразу гасим
+                    startForeground(NOTIFICATION_ID, buildNotification(0L))
+                    stopSession()
+                }
+            }
             ACTION_PAUSE -> pauseSession()
             ACTION_RESUME -> resumeSession()
             ACTION_STOP -> {
@@ -129,6 +141,7 @@ class TimerService : Service() {
         acquireWakeLock()
         startForeground(NOTIFICATION_ID, buildNotification(durationMs))
         persist()
+        scheduleLapAlarm()
 
         _state.value = TimerUiState(
             isRunning = true,
@@ -164,6 +177,7 @@ class TimerService : Service() {
         acquireWakeLock()
         updateNotification(intervalMillis)
         persist()
+        scheduleLapAlarm()
         startTicker()
     }
 
@@ -180,6 +194,7 @@ class TimerService : Service() {
 
         pausedAtElapsed = now
         tickerJob?.cancel()
+        cancelLapAlarm()
         releaseWakeLock()
         val remaining = lapEndElapsed - now
         _state.value = _state.value.copy(
@@ -202,6 +217,7 @@ class TimerService : Service() {
         acquireWakeLock()
         updateNotification(_state.value.remainingMillis)
         persist()
+        scheduleLapAlarm()
         startTicker()
     }
 
@@ -267,6 +283,7 @@ class TimerService : Service() {
         when (state) {
             RestoreState.COUNTING -> {
                 acquireWakeLock()
+                scheduleLapAlarm()
                 startTicker()
             }
             RestoreState.LAP_ENDED_WHILE_AWAY -> enterWaitingOkState(lapEnd, activeElapsedAt(lapEnd))
@@ -281,6 +298,7 @@ class TimerService : Service() {
 
     private fun stopSession() {
         tickerJob?.cancel()
+        cancelLapAlarm()
         stopAlerts()
         releaseWakeLock()
 
@@ -328,7 +346,58 @@ class TimerService : Service() {
         }
     }
 
+    /** Сработала системная побудка. Круг уже кончился — сигналим; пришла чуть раньше — переставляем. */
+    private fun onLapAlarm() {
+        if (isWaitingOk || pausedAtElapsed != null) return
+        val lapEndElapsed = lapStartElapsed + intervalMillis
+        if (SystemClock.elapsedRealtime() >= lapEndElapsed - 500L) {
+            tickerJob?.cancel()
+            enterWaitingOkState(lapEndElapsed, activeElapsedAt(lapEndElapsed))
+        } else {
+            scheduleLapAlarm()
+        }
+    }
+
+    // Побудка на конец круга через системный будильник Android (setAlarmClock):
+    // единственный вид побудки, который Huawei/EMUI и режим экономии не откладывают.
+    // Звука от системы нет — она лишь будит службу, мелодию играет сам таймер.
+    // Побочный эффект: значок будильника в строке состояния, пока идёт круг.
+    private fun scheduleLapAlarm() {
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val remaining = (lapStartElapsed + intervalMillis - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val triggerAt = System.currentTimeMillis() + remaining
+        val operation = lapAlarmIntent()
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+                val show = PendingIntent.getActivity(
+                    this, 2, Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), operation)
+            } else {
+                // точные побудки запрещены — хотя бы та, что работает в режиме сна
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+            }
+        } catch (_: Exception) {
+            // на крайний случай остаётся внутренний отсчёт
+        }
+    }
+
+    private fun cancelLapAlarm() {
+        try {
+            (getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(lapAlarmIntent())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun lapAlarmIntent(): PendingIntent = PendingIntent.getForegroundService(
+        this, 3,
+        Intent(this, TimerService::class.java).setAction(ACTION_LAP_ALARM),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     private fun enterWaitingOkState(nowElapsed: Long, totalElapsed: Long) {
+        cancelLapAlarm()
         isWaitingOk = true
         acquireWakeLock() // сигнал повторяется, пока не нажмут ОК — продлеваем и здесь
         waitingStartElapsed = nowElapsed
@@ -619,6 +688,7 @@ class TimerService : Service() {
         const val ACTION_RESUME = "io.github.sergek76.looptimer.action.RESUME"
         const val ACTION_STOP = "io.github.sergek76.looptimer.action.STOP"
         const val ACTION_REFRESH = "io.github.sergek76.looptimer.action.REFRESH"
+        const val ACTION_LAP_ALARM = "io.github.sergek76.looptimer.action.LAP_ALARM"
         const val EXTRA_INTERVAL_MS = "io.github.sergek76.looptimer.extra.INTERVAL_MS"
 
         const val CHANNEL_ID = "looptimer_channel"

@@ -13,6 +13,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -210,6 +211,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Один раз при первом запуске: системный вопрос «разрешить работу без ограничений батареи».
+    // Без этого Huawei и другие прошивки в режиме экономии усыпляют таймер при погашенном экране.
+    private fun askBatteryExemptionOnce(settings: SettingsManager) {
+        if (settings.batteryPromptShown) return
+        settings.batteryPromptShown = true
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            startActivity(
+                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            // на некоторых прошивках такого окна нет — просто пропускаем
+        }
+    }
+
     override fun onStop() {
         TimerService.setUiVisible(false)
         super.onStop()
@@ -218,6 +236,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = SettingsManager(this)
+        askBatteryExemptionOnce(settings)
 
         setContent {
             var themeMode by remember { mutableStateOf(settings.themeMode) }

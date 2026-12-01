@@ -90,6 +90,11 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("preset_hint_dismissed", false)
         set(value) = prefs.edit().putBoolean("preset_hint_dismissed", value).apply()
 
+    // Системный запрос «работать без ограничений батареи» уже показывали — второй раз не спрашиваем
+    var batteryPromptShown: Boolean
+        get() = prefs.getBoolean("battery_prompt_shown", false)
+        set(value) = prefs.edit().putBoolean("battery_prompt_shown", value).apply()
+
     // номер палитры отдельно для тёмной и светлой темы
     var darkPalette: Int
         get() = prefs.getInt("dark_palette", 0).coerceIn(0, DarkPalettes.lastIndex)
