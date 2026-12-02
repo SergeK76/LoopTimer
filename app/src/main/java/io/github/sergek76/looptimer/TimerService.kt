@@ -72,6 +72,7 @@ class TimerService : Service() {
     private var folderTreeUri: Uri? = null         // папка, которая играет сейчас; null — играет не папка
     private var folderTracks: List<FolderTrack> = emptyList()
     private var walkPlayer: WalkPlayer? = null     // плеер папки прогулки (Media3); null — папка не играет
+    private var walkUiJob: Job? = null
     private var folderLoadJob: Job? = null
     private var folderSaveJob: Job? = null
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -642,6 +643,7 @@ class TimerService : Service() {
             )
             walkPlayer = wp
             wp.start(start.first, start.second) // аудиофокус ExoPlayer берёт сам
+            startWalkUiUpdates()
             startFolderSaver()
         }
     }
@@ -674,6 +676,18 @@ class TimerService : Service() {
         }
     }
 
+    /** Позиция в плеере сама в StateFlow не попадает: раз в секунду отдаём свежий снимок экрану. */
+    private fun startWalkUiUpdates() {
+        walkUiJob?.cancel()
+        walkUiJob = serviceScope.launch {
+            while (isActive) {
+                walkPlayer?.publish()
+                // экран не виден — не тратим батарею, ждём, пока откроют
+                if (uiVisible.value) delay(1_000L) else uiVisible.first { it }
+            }
+        }
+    }
+
     private fun startFolderSaver() {
         folderSaveJob?.cancel()
         folderSaveJob = serviceScope.launch {
@@ -686,6 +700,7 @@ class TimerService : Service() {
 
     /** Ни один файл папки не открылся: плеер закрыть, запасной системный будильник (как раньше). */
     private fun onWalkPlayerFailed() {
+        walkUiJob?.cancel()
         walkPlayer?.let { wp -> walkPlayer = null; try { wp.release() } catch (_: Exception) {} }
         cancelWalkPlayerNotification()
         folderTreeUri = null
@@ -772,6 +787,7 @@ class TimerService : Service() {
     private fun stopSound() {
         folderLoadJob?.cancel()
         folderSaveJob?.cancel()
+        walkUiJob?.cancel()
         saveFolderPosition()
         audioFocusRequest?.let {
             try { (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it) } catch (_: Exception) {}

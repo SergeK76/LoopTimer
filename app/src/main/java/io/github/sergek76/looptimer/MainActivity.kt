@@ -65,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Flag
@@ -366,6 +367,7 @@ fun LoopTimerScreen(
     val scope = rememberCoroutineScope()
     val strings = LocalAppStrings.current
     val timerState by TimerService.state.collectAsState()
+    val walkPlayerUi by WalkPlayer.ui.collectAsState()
     val isWaitingForConfirmation = timerState.isRunning && timerState.isWaitingOk
 
     // Режим прогулок: секундомер и счёт прогулок за сегодняшние сутки (по поясу телефона)
@@ -408,6 +410,7 @@ fun LoopTimerScreen(
     var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     var showWalkSoundSheet by rememberSaveable { mutableStateOf(false) }
     var walkSoundEnabled by remember { mutableStateOf(settings.walkSoundEnabled) }
+    var walkTitleFromTag by remember { mutableStateOf(settings.walkTitleFromTag) }
     var walkRingtoneTitle by remember { mutableStateOf(settings.walkRingtoneTitle) }
     var showStopDialog by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -1055,6 +1058,24 @@ fun LoopTimerScreen(
                             Text(strings.folderRestart)
                         }
                     }
+
+                    // Название файла в плеере прогулки: из тега или имя файла
+                    if (soundSourceIsFolder) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsChoice(
+                            label = strings.walkTitleLabel,
+                            icon = Icons.Default.Title,
+                            options = listOf(strings.walkTitleFromTag, strings.walkTitleFromFileName),
+                            selected = if (walkTitleFromTag) 0 else 1,
+                            enabled = true,
+                            expanded = openChoice == "walkTitle",
+                            onExpandedChange = { openChoice = if (it) "walkTitle" else null },
+                            onSelect = {
+                                walkTitleFromTag = it == 0
+                                settings.walkTitleFromTag = it == 0
+                            }
+                        )
+                    }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -1175,7 +1196,9 @@ fun LoopTimerScreen(
                     // Центрируем по всей высоте экрана вместе с шапкой: снизу добавляем отступ
                     // высотой с шапку, тогда середина блока совпадает с серединой экрана.
                     val headerHeight = innerPadding.calculateTopPadding()
-                    val viewportHeight = maxHeight
+                    // плеер прогулки — полосой снизу; прокручиваемая часть над ним короче на его высоту
+                    val playerUi = if (timerState.isWalking) walkPlayerUi else null
+                    val viewportHeight = if (playerUi != null) maxHeight - 64.dp - 8.dp else maxHeight
                     // Барабан по высоте свободного места: минус отступ под шапку, поля карточки и подписи
                     // Карточка с барабаном той же высоты, что правая группа (пресеты, история, «Старт»):
                     // меряем обе и подгоняем высоту барабана.
@@ -1187,7 +1210,8 @@ fun LoopTimerScreen(
                     } else {
                         140.dp
                     }
-                    Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1229,6 +1253,11 @@ fun LoopTimerScreen(
                     }
                     }
                     }
+                    playerUi?.let {
+                        Spacer(Modifier.height(8.dp))
+                        WalkPlayerBar(it, strings, wide = true)
+                    }
+                    }
                 } else {
                     // Барабан на 30% выше прежнего, но так, чтобы влезли пресеты и «Старт» внизу
                     val pickerHeight = minOf(
@@ -1247,6 +1276,11 @@ fun LoopTimerScreen(
                         ) {
                             if (!timerState.isRunning) {
                                 presets()
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                            // плеер прогулки — наверху под шапкой, над карточкой прогулки
+                            if (timerState.isWalking) walkPlayerUi?.let {
+                                WalkPlayerBar(it, strings, wide = false)
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
                             Box(
@@ -1268,6 +1302,7 @@ fun LoopTimerScreen(
                             else Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                     ) {
                         presets()
+                        if (timerState.isWalking) walkPlayerUi?.let { WalkPlayerBar(it, strings, wide = false) }
                         timerCard(264.dp, false, 36.sp, pickerHeight, false)
                         timerControls(64.dp)
                     }
