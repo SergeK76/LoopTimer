@@ -67,6 +67,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
+    // Плеер звука прогулки: кнопки наушников, шторка, пауза при звонке
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
+
     // Автотесты: запускаются на компьютере, в APK не попадают
     testImplementation("junit:junit:4.13.2")
 }

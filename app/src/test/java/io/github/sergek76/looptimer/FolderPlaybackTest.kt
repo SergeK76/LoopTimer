@@ -95,4 +95,31 @@ class FolderPlaybackTest {
         assertEquals(0 to 0L, rewindPoint(0, 10_000L, 30_000L, 100_000L))
         assertEquals(3 to 0L, rewindPoint(3, 10_000L, 30_000L, null))
     }
+
+    @Test
+    fun displayTitle_tagUsedWhenPresent() {
+        assertEquals("Глава 1", walkTrackTitle(tagTitle = "Глава 1", fileName = "01.mp3", useTag = true))
+    }
+
+    @Test
+    fun displayTitle_blankTagFallsBackToFileName() {
+        assertEquals("01 Начало", walkTrackTitle(tagTitle = "  ", fileName = "01 Начало.mp3", useTag = true))
+        assertEquals("01 Начало", walkTrackTitle(tagTitle = null, fileName = "01 Начало.mp3", useTag = true))
+    }
+
+    @Test
+    fun displayTitle_fileNameModeIgnoresTag() {
+        assertEquals("01 Начало", walkTrackTitle(tagTitle = "Глава 1", fileName = "01 Начало.mp3", useTag = false))
+    }
+
+    @Test
+    fun displayTitle_nameWithoutExtensionKeptAsIs() {
+        assertEquals("README", walkTrackTitle(tagTitle = null, fileName = "README", useTag = false))
+        assertEquals("a.b", walkTrackTitle(tagTitle = null, fileName = "a.b.mp3", useTag = false))
+    }
+
+    @Test
+    fun trackCounter_isOneBased() {
+        assertEquals("3/12", trackCounter(index = 2, count = 12))
+    }
 }

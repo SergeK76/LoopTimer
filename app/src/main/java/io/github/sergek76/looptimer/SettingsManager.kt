@@ -180,6 +180,11 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("walk_ringtone_title", null)
         set(value) = prefs.edit().putString("walk_ringtone_title", value).apply()
 
+    // Название файла в плеере прогулки: true — из тега (нет тега — имя файла), false — имя файла
+    var walkTitleFromTag: Boolean
+        get() = prefs.getBoolean("walk_title_from_tag", true)
+        set(value) = prefs.edit().putBoolean("walk_title_from_tag", value).apply()
+
     // История прогулок — отдельно от сессии: clearSession() её не стирает
     private val walkPrefs = context.getSharedPreferences("loop_timer_walks", Context.MODE_PRIVATE)
 

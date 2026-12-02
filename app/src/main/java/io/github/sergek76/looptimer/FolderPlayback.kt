@@ -90,3 +90,13 @@ internal fun rewindPoint(index: Int, posMs: Long, rewindMs: Long, prevDurationMs
     if (prevDurationMs == null || prevDurationMs <= 0L) return index to 0L
     return (index - 1) to maxOf(0L, prevDurationMs - (rewindMs - posMs))
 }
+
+/** Что показать как название файла на прогулке. useTag — настройка «тег», иначе «имя файла». */
+internal fun walkTrackTitle(tagTitle: String?, fileName: String, useTag: Boolean): String {
+    if (useTag && !tagTitle.isNullOrBlank()) return tagTitle.trim()
+    val dot = fileName.lastIndexOf('.')
+    return if (dot > 0) fileName.substring(0, dot) else fileName
+}
+
+/** «3/12»: номер файла с единицы / всего файлов. */
+internal fun trackCounter(index: Int, count: Int): String = "${index + 1}/$count"
