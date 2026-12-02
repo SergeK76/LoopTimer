@@ -974,8 +974,11 @@ fun LoopTimerScreen(
                         )
                     }
                 )
+            }
 
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            // Раздел «Прогулки»: режим, звук прогулки, начало недели для статистики
+            val walkSettings: @Composable () -> Unit = {
+                SettingsSectionLabel(strings.walkSection)
 
                 ListItem(
                     headlineContent = { Text(strings.walkModeTitle) },
@@ -1052,6 +1055,22 @@ fun LoopTimerScreen(
                         }
                     }
                 }
+
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                val weekCodes = listOf("system", "mon", "sun")
+                SettingsChoice(
+                    label = strings.weekStartLabel,
+                    icon = Icons.Default.DateRange,
+                    options = listOf(strings.weekStartSystem, strings.weekStartMonday, strings.weekStartSunday),
+                    selected = weekCodes.indexOf(weekStart).coerceAtLeast(0),
+                    enabled = !isWaitingForConfirmation,
+                    expanded = openChoice == "weekStart" && !isWaitingForConfirmation,
+                    onExpandedChange = { openChoice = if (it) "weekStart" else null },
+                    onSelect = {
+                        weekStart = weekCodes[it]
+                        settings.weekStart = weekCodes[it]
+                    }
+                )
             }
 
             val screenAndLanguageSettings: @Composable () -> Unit = {
@@ -1099,21 +1118,6 @@ fun LoopTimerScreen(
                     onSelect = { onLanguageChange(AppLanguage.entries.getOrNull(it - 1)) }
                 )
 
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                val weekCodes = listOf("system", "mon", "sun")
-                SettingsChoice(
-                    label = strings.weekStartLabel,
-                    icon = Icons.Default.DateRange,
-                    options = listOf(strings.weekStartSystem, strings.weekStartMonday, strings.weekStartSunday),
-                    selected = weekCodes.indexOf(weekStart).coerceAtLeast(0),
-                    enabled = !isWaitingForConfirmation,
-                    expanded = openChoice == "weekStart" && !isWaitingForConfirmation,
-                    onExpandedChange = { openChoice = if (it) "weekStart" else null },
-                    onSelect = {
-                        weekStart = weekCodes[it]
-                        settings.weekStart = weekCodes[it]
-                    }
-                )
             }
 
             BoxWithConstraints(
@@ -1136,6 +1140,7 @@ fun LoopTimerScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             signalSettings()
+                            walkSettings()
                             VersionFooter(onSecret = { showDeveloperPlanet = true })
                         }
                     }
@@ -1143,6 +1148,7 @@ fun LoopTimerScreen(
                     Column(modifier = scrollModifier) {
                         appearanceSettings()
                         signalSettings()
+                        walkSettings()
                         screenAndLanguageSettings()
                         VersionFooter(onSecret = { showDeveloperPlanet = true })
                     }
