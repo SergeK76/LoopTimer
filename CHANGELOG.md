@@ -5,8 +5,10 @@
 - The end of each lap now uses an Android alarm clock wake-up, so the signal arrives on time with the screen off and in battery saver mode (Huawei/EMUI included). An alarm icon shows in the status bar while a lap runs.
 - On first launch the app asks once to run without battery restrictions.
 - Stop now exists only inside the app and asks for confirmation; the Stop button is gone from the notification.
-- Signal from a folder: pick a folder and its audio files play one after another in natural order (2 before 10), like an audiobook. The signal resumes where it stopped, and a "Start folder over" button resets it. The folder plays as an alarm, so it is audible in silent mode.
-- Walk mode (off by default, in Settings): after the signal, the notification button starts a walk with a stopwatch while the sound keeps playing; a finish flag ends the walk and starts the next lap. Walks are saved by calendar day (a walk belongs to the day it started), shown in a history screen, and can be deleted with a long press. Stopping during a walk saves it.
+- Walk mode (off by default, in Settings): after the lap signal, the notification button starts a walk with a stopwatch. The lap signal, vibration and flash stop completely, and the walk sound starts instead. There is no vibration or flash during the walk. A finish flag ends the walk and starts the next lap. Stopping during a walk saves it.
+- Walk sound has its own switch and choice in Settings (shown only in walk mode): a melody or a folder. The regular lap signal is always a single melody; a folder cannot be chosen for it.
+- Walk sound from a folder: audio files play one after another in natural order (2 before 10), like an audiobook, and resume where they stopped. When the walk sound starts, the folder rewinds by 30 seconds (into the previous file if less than 30 seconds had played). A "Start folder over" button resets it. The folder plays as an alarm, so it is audible in silent mode.
+- Walk history is a separate screen opened from the header: totals and walks for a day, week, month and year, with arrows to move between periods. The week starts as set on the phone. A walk belongs to the day it started; a walk can be deleted with a long press.
 
 ## 1.1
 
