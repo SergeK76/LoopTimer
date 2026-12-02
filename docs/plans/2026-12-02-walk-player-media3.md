@@ -135,7 +135,7 @@ internal fun trackCounter(index: Int, count: Int): String = "${index + 1}/$count
 
 ## Этап C. WalkPlayer — плеер прогулки на Media3
 
-### - [ ] C.1 Класс WalkPlayer
+### - [x] C.1 Класс WalkPlayer
 
 **Создать:** `WalkPlayer.kt`.
 
@@ -312,7 +312,7 @@ class WalkPlayer(
 
 ## Этап D. TimerService переходит на WalkPlayer
 
-### - [ ] D.1 Папка прогулки играет через WalkPlayer
+### - [x] D.1 Папка прогулки играет через WalkPlayer
 
 **Файл:** `TimerService.kt`.
 
@@ -376,7 +376,7 @@ class WalkPlayer(
 
 Проверка сборки, отметить.
 
-### - [ ] D.2 Кнопки плеера для экрана
+### - [x] D.2 Кнопки плеера для экрана
 
 **Файл:** `TimerService.kt`.
 
@@ -400,7 +400,9 @@ class WalkPlayer(
 
 Проверка сборки, отметить.
 
-### - [ ] D.3 Карточка плеера в шторке и на экране блокировки
+### - [x] D.3 Карточка плеера в шторке и на экране блокировки
+
+> **Расхождение с планом (исполнитель, 2026-12-02).** Проверено по байткоду media3-session 1.4.1 (`PlayerWrapper.createPlaybackStateCompat`): в системную карточку Android 13+ попадают только кнопки `setCustomLayout` с собственной командой сессии (`SessionCommand`, код `COMMAND_CODE_CUSTOM`), и только если она разрешена «контроллеру уведомления», который создаёт `MediaSessionService`. Без `MediaSessionService` разрешённые команды остаются по умолчанию — кнопки −15 / +15 в карточке Android 13+ **не появятся**. Кнопки с `setPlayerCommand` туда не попадают вовсе. Поэтому `setCustomLayout` не делали. Сделано: карточка `MediaStyle(session)`, пять действий для Android 12 и ниже (компактно — −15, пауза, +15). На Android 13+ карточка покажет пауза/играть и предыдущий/следующий файл. Как получить ±15 на Android 13+ — решать Серджио.
 
 **Файл:** `TimerService.kt`.
 
@@ -438,7 +440,7 @@ class WalkPlayer(
 
 ## Этап E. Экран
 
-### - [ ] E.1 Строки на 9 языках
+### - [x] E.1 Строки на 9 языках
 
 **Файл:** `Strings.kt`. В `data class AppStrings` и во все 9 языков добавить поля (рядом с `finishWalkButton`):
 

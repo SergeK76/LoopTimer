@@ -29,6 +29,7 @@ import android.os.VibratorManager
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.media3.session.MediaStyleNotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,9 +71,7 @@ class TimerService : Service() {
     // сигнал из папки
     private var folderTreeUri: Uri? = null         // папка, которая играет сейчас; null — играет не папка
     private var folderTracks: List<FolderTrack> = emptyList()
-    private var folderIndex: Int = 0
-    private var mediaPlayerPrepared = false        // true после onPrepared; false при создании/освобождении плеера
-    private var folderErrorStreak = 0
+    private var walkPlayer: WalkPlayer? = null     // плеер папки прогулки (Media3); null — папка не играет
     private var folderLoadJob: Job? = null
     private var folderSaveJob: Job? = null
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -125,6 +124,11 @@ class TimerService : Service() {
                 }
             }
             ACTION_WALK_END -> finishWalk(startNextLap = true)
+            ACTION_WALK_TOGGLE -> walkPlayer?.togglePause()
+            ACTION_WALK_BACK -> walkPlayer?.back15()
+            ACTION_WALK_FORWARD -> walkPlayer?.forward15()
+            ACTION_WALK_PREV -> walkPlayer?.previous()
+            ACTION_WALK_NEXT -> walkPlayer?.next()
             ACTION_PAUSE -> pauseSession()
             ACTION_RESUME -> resumeSession()
             ACTION_STOP -> {
@@ -603,18 +607,6 @@ class TimerService : Service() {
     /** На прогулке — как музыка, иначе (сигнал) — как будильник. */
     private fun currentSoundAttrs(): AudioAttributes = if (isWalking) walkAttrs else alarmAttrs
 
-    // Короткая блокировка сна на время перехода между файлами: пауза между закрытием
-    // старого файла и стартом нового бывает на Huawei в режиме экономии
-    private val trackSwitchLock by lazy {
-        (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LoopTimer:TrackSwitch")
-            .apply { setReferenceCounted(false) }
-    }
-
-    private fun releaseTrackSwitchLock() {
-        try { if (trackSwitchLock.isHeld) trackSwitchLock.release() } catch (_: Exception) {}
-    }
-
     private fun playFolder(treeUri: Uri) {
         folderLoadJob = serviceScope.launch {
             val tracks = withContext(Dispatchers.IO) { listFolderTracks(applicationContext, treeUri) }
@@ -636,9 +628,20 @@ class TimerService : Service() {
             }
             folderTreeUri = treeUri
             folderTracks = tracks
-            folderErrorStreak = 0
-            requestWalkFocus()
-            playTrack(start.first, start.second)
+            val wp = WalkPlayer(
+                context = applicationContext,
+                treeUri = treeUri,
+                tracks = tracks,
+                titleFromTag = { settings.walkTitleFromTag },
+                onPositionChanged = { pos ->
+                    // место пишем, только если играет выбранная сейчас папка (как раньше)
+                    if (pos.folderUri == settings.soundFolderUri) settings.folderPosition = pos
+                },
+                onStateChanged = { updateWalkPlayerNotification() },
+                onAllTracksFailed = { onWalkPlayerFailed() }
+            )
+            walkPlayer = wp
+            wp.start(start.first, start.second) // аудиофокус ExoPlayer берёт сам
             startFolderSaver()
         }
     }
@@ -676,76 +679,67 @@ class TimerService : Service() {
         folderSaveJob = serviceScope.launch {
             while (isActive) {
                 delay(10_000L)
-                saveFolderPosition()
+                walkPlayer?.savePosition()
             }
         }
     }
 
-    private fun playTrack(index: Int, startMs: Long) {
-        try { trackSwitchLock.acquire(15_000L) } catch (_: Exception) {}
-        mediaPlayer?.let { old ->
-            mediaPlayer = null
-            try { old.release() } catch (_: Exception) {}
-        }
-        mediaPlayerPrepared = false
-        folderIndex = index
-        try {
-            val tree = folderTreeUri ?: return
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(walkAttrs)
-            mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-            mp.isLooping = false
-            mp.setDataSource(applicationContext, trackUri(tree, folderTracks[index].documentId))
-            mp.setOnPreparedListener { prepared ->
-                if (mediaPlayer !== prepared) return@setOnPreparedListener
-                mediaPlayerPrepared = true
-                folderErrorStreak = 0
-                if (startMs > 0L) {
-                    try { prepared.seekTo(startMs, MediaPlayer.SEEK_CLOSEST) } catch (_: Exception) {}
-                }
-                if (soundShouldPlay()) prepared.start()
-                releaseTrackSwitchLock()
-            }
-            mp.setOnCompletionListener { done ->
-                if (mediaPlayer !== done) return@setOnCompletionListener
-                val next = nextIndex(folderIndex, folderTracks.size)
-                // место запоминаем сразу: следующий файл с начала
-                folderTreeUri?.let { tree2 ->
-                    if (tree2.toString() == settings.soundFolderUri) {
-                        settings.folderPosition = FolderPosition(tree2.toString(), folderTracks[next].name, 0L)
-                    }
-                }
-                playTrack(next, 0L)
-            }
-            mp.setOnErrorListener { failed, _, _ ->
-                if (mediaPlayer === failed) onTrackError()
-                true
-            }
-            mediaPlayer = mp
-            mp.prepareAsync()
-        } catch (_: Exception) {
-            onTrackError()
+    /** Ни один файл папки не открылся: плеер закрыть, запасной системный будильник (как раньше). */
+    private fun onWalkPlayerFailed() {
+        walkPlayer?.let { wp -> walkPlayer = null; try { wp.release() } catch (_: Exception) {} }
+        cancelWalkPlayerNotification()
+        folderTreeUri = null
+        if (soundShouldPlay()) {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { playSingleUri(it) }
         }
     }
 
-    /** Файл не открылся: пробуем следующий; если не открылся ни один — запасной системный будильник. */
-    private fun onTrackError() {
-        folderErrorStreak += 1
-        if (folderErrorStreak >= folderTracks.size) {
-            mediaPlayer?.let { mp ->
-                mediaPlayer = null
-                try { mp.release() } catch (_: Exception) {}
-            }
-            mediaPlayerPrepared = false
-            folderTreeUri = null
-            releaseTrackSwitchLock()
-            if (soundShouldPlay()) {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { playSingleUri(it) }
-            }
-        } else if (soundShouldPlay()) {
-            playTrack(nextIndex(folderIndex, folderTracks.size), 0L)
-        }
+    /**
+     * Карточка плеера прогулки в шторке и на экране блокировки — отдельно от уведомления таймера.
+     * Android 13+ рисует кнопки сам по MediaSession (пауза, предыдущий/следующий файл);
+     * Android 12 и ниже берёт пять кнопок из самого уведомления.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun updateWalkPlayerNotification() {
+        val wp = walkPlayer ?: return
+        val ui = WalkPlayer.ui.value ?: return
+        val strings = settings.getStrings()
+        val n = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_finish)
+            .setContentTitle(ui.title)
+            .setContentText(trackCounter(ui.index, ui.count))
+            .setContentIntent(openAppPendingIntent())
+            .setOngoing(ui.isPlaying)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(R.drawable.ic_walk_prev, strings.playerPrevious, notificationAction(ACTION_WALK_PREV))
+            .addAction(R.drawable.ic_walk_back, strings.playerBack15, notificationAction(ACTION_WALK_BACK))
+            .addAction(
+                if (ui.isPlaying) R.drawable.ic_walk_pause else R.drawable.ic_walk_play,
+                strings.playerPlayPause, notificationAction(ACTION_WALK_TOGGLE)
+            )
+            .addAction(R.drawable.ic_walk_forward, strings.playerForward15, notificationAction(ACTION_WALK_FORWARD))
+            .addAction(R.drawable.ic_walk_next, strings.playerNext, notificationAction(ACTION_WALK_NEXT))
+            .setStyle(MediaStyleNotificationHelper.MediaStyle(wp.session).setShowActionsInCompactView(1, 2, 3))
+            .build()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(WALK_PLAYER_NOTIFICATION_ID, n)
     }
+
+    private fun cancelWalkPlayerNotification() {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(WALK_PLAYER_NOTIFICATION_ID)
+    }
+
+    /** Открыть приложение — то же, что по нажатию на уведомление таймера. */
+    private fun openAppPendingIntent(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     private fun playRingtoneFallback(uri: Uri) {
         try {
@@ -783,6 +777,11 @@ class TimerService : Service() {
             try { (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it) } catch (_: Exception) {}
         }
         audioFocusRequest = null
+        walkPlayer?.let { wp ->
+            walkPlayer = null
+            try { wp.release() } catch (_: Exception) {}
+        }
+        cancelWalkPlayerNotification()
         // плеер может быть ещё в подготовке — тогда stop() недоступен, но release() всё равно нужен
         mediaPlayer?.let { mp ->
             mediaPlayer = null
@@ -795,23 +794,12 @@ class TimerService : Service() {
         } finally {
             ringtone = null
         }
-        mediaPlayerPrepared = false
         folderTreeUri = null
-        releaseTrackSwitchLock()
     }
 
-    /** Запомнить файл и место в нём — только если играет папка, которая выбрана сейчас. */
+    /** Запомнить файл и место в нём — только если играет папка, которая выбрана сейчас (проверка в WalkPlayer-колбэке). */
     private fun saveFolderPosition() {
-        val tree = folderTreeUri ?: return
-        val mp = mediaPlayer ?: return
-        if (!mediaPlayerPrepared || folderIndex !in folderTracks.indices) return
-        if (tree.toString() != settings.soundFolderUri) return
-        try {
-            settings.folderPosition = FolderPosition(
-                tree.toString(), folderTracks[folderIndex].name, mp.currentPosition.toLong()
-            )
-        } catch (_: Exception) {
-        }
+        walkPlayer?.savePosition()
     }
 
     private fun vibratePulse() {
@@ -1008,12 +996,18 @@ class TimerService : Service() {
         const val ACTION_RESUME = "io.github.sergek76.looptimer.action.RESUME"
         const val ACTION_STOP = "io.github.sergek76.looptimer.action.STOP"
         const val ACTION_WALK_END = "io.github.sergek76.looptimer.action.WALK_END"
+        const val ACTION_WALK_TOGGLE = "io.github.sergek76.looptimer.action.WALK_TOGGLE"
+        const val ACTION_WALK_BACK = "io.github.sergek76.looptimer.action.WALK_BACK"
+        const val ACTION_WALK_FORWARD = "io.github.sergek76.looptimer.action.WALK_FORWARD"
+        const val ACTION_WALK_PREV = "io.github.sergek76.looptimer.action.WALK_PREV"
+        const val ACTION_WALK_NEXT = "io.github.sergek76.looptimer.action.WALK_NEXT"
         const val ACTION_REFRESH = "io.github.sergek76.looptimer.action.REFRESH"
         const val ACTION_LAP_ALARM = "io.github.sergek76.looptimer.action.LAP_ALARM"
         const val EXTRA_INTERVAL_MS = "io.github.sergek76.looptimer.extra.INTERVAL_MS"
 
         const val CHANNEL_ID = "looptimer_channel"
         const val NOTIFICATION_ID = 1001
+        const val WALK_PLAYER_NOTIFICATION_ID = 1002
 
         private val _state = MutableStateFlow(TimerUiState())
         val state: StateFlow<TimerUiState> = _state.asStateFlow()
