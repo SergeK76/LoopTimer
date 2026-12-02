@@ -1546,9 +1546,9 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
             LazyColumn(modifier = Modifier.fillMaxWidth()) {
                 when (period) {
                     WalkPeriod.DAY -> items(inPeriod.sortedBy { it.startEpochMs }) { w ->
-                        // только начало и длительность словами: «10:15 · длительность 27 мин»
+                        // начало и длительность с секундами: «10:15 · длительность 27:13»
                         val a = Instant.ofEpochMilli(w.startEpochMs).atZone(zone).format(timeFormat)
-                        val d = walkDurationText(w.durationMs, strings.unitHour, strings.unitMinute)
+                        val d = formatDuration(w.durationMs)
                         Text(
                             text = "$a · ${strings.walkDurationLabel} $d",
                             style = MaterialTheme.typography.bodyLarge,

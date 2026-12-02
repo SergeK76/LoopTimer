@@ -7,7 +7,7 @@
 - Walk sound now plays through Media3: pause stops only the sound while the walk stopwatch keeps running; the sound pauses during a call and when headphones are unplugged; headphone and Bluetooth buttons work like in audiobook players (next/previous jump 15 s forward/back). Previous file goes to the start of the current file if more than 3 s have played.
 - The player also shows in the notification shade and on the lock screen.
 - "Wake the phone on signal" now also shows a window with the confirm button over the lock screen, or a pop-up notification if the phone is unlocked and the app is in the background. On Android 14 the app warns if the full-screen permission is off.
-- Walk history for a day lists each walk's start time and duration ("27 min", "1 h 05 min").
+- Walk history for a day lists each walk's start time and duration (27:13, 01:05:13).
 - The main screen no longer shows the walk number and total time; walks today are shown only in walk mode. The lap confirmation text is centered on two lines, and confirm buttons no longer wrap text.
 - Landscape: the left card keeps one height for the wheel, countdown, signal and walk, starts right under the header, and the wheel rows near the center have more space.
 - The flying car can now appear upside down.
