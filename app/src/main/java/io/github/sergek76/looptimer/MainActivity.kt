@@ -738,7 +738,7 @@ fun LoopTimerScreen(
             ) {
                 Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(28.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
 
             OutlinedButton(
@@ -754,7 +754,7 @@ fun LoopTimerScreen(
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.stopButton, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(strings.stopButton, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         } else {
             Button(
@@ -774,7 +774,7 @@ fun LoopTimerScreen(
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(28.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.startButton, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(strings.startButton, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
         }
     }
@@ -1037,7 +1037,7 @@ fun LoopTimerScreen(
                             },
                             modifier = Modifier.padding(horizontal = 8.dp)
                         ) {
-                            Text(strings.folderRestart)
+                            Text(strings.folderRestart, textAlign = TextAlign.Center)
                         }
                     }
 
@@ -1127,7 +1127,7 @@ fun LoopTimerScreen(
                                     )
                                 } catch (_: Exception) {
                                 }
-                            }) { Text(strings.fullScreenPermissionButton) }
+                            }) { Text(strings.fullScreenPermissionButton, textAlign = TextAlign.Center) }
                         }
                     }
                 }
@@ -1480,8 +1480,17 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
                 SegmentedButton(
                     selected = period == p,
                     onClick = { period = p },
-                    shape = SegmentedButtonDefaults.itemShape(index = i, count = WalkPeriod.entries.size)
-                ) { Text(periodNames[i], maxLines = 1) }
+                    shape = SegmentedButtonDefaults.itemShape(index = i, count = WalkPeriod.entries.size),
+                    // без галочки: выбранный период — жирным
+                    icon = {}
+                ) {
+                    Text(
+                        periodNames[i],
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        fontWeight = if (period == p) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
             }
         }
 
@@ -2294,7 +2303,7 @@ fun SoundBrowserSheet(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(strings.okButton)
+                    Text(strings.okButton, textAlign = TextAlign.Center)
                 }
             }
 
@@ -2321,7 +2330,7 @@ fun SoundBrowserSheet(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.pickFromDevice)
+                Text(strings.pickFromDevice, textAlign = TextAlign.Center)
             }
 
             if (allowFolder) {
@@ -2335,7 +2344,7 @@ fun SoundBrowserSheet(
                 ) {
                     Icon(Icons.Default.Folder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.pickFolder)
+                    Text(strings.pickFolder, textAlign = TextAlign.Center)
                 }
             }
 
@@ -2453,7 +2462,7 @@ fun SoundBrowserSheet(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text(strings.cancel)
+                    Text(strings.cancel, textAlign = TextAlign.Center)
                 }
                 Button(
                     onClick = {
@@ -2465,7 +2474,7 @@ fun SoundBrowserSheet(
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(strings.select, fontWeight = FontWeight.Bold)
+                    Text(strings.select, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -2609,10 +2618,10 @@ private fun PresetHintBubble(onClose: () -> Unit, onNeverShow: () -> Unit) {
                     }
                     Row(modifier = Modifier.align(Alignment.End)) {
                         TextButton(onClick = onNeverShow) {
-                            Text(strings.dontShowAgain, color = MaterialTheme.colorScheme.inversePrimary)
+                            Text(strings.dontShowAgain, color = MaterialTheme.colorScheme.inversePrimary, textAlign = TextAlign.Center)
                         }
                         TextButton(onClick = onClose) {
-                            Text(strings.okButton, color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold)
+                            Text(strings.okButton, color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -2697,7 +2706,7 @@ private fun AppDialog(
                             Icon(confirmIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Text(confirmLabel, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(confirmLabel, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
                 val dismissButton: @Composable (Modifier) -> Unit = { m ->
@@ -2706,7 +2715,7 @@ private fun AppDialog(
                             onClick = onDismissClick,
                             modifier = m.height(48.dp),
                             shape = RoundedCornerShape(14.dp)
-                        ) { Text(dismissLabel, maxLines = 1) }
+                        ) { Text(dismissLabel, maxLines = 1, textAlign = TextAlign.Center) }
                     }
                 }
                 if (stackButtons) {
