@@ -541,7 +541,7 @@ fun LoopTimerScreen(
                     .then(
                         if (timerState.isRunning && displayMode == DisplayMode.ORBIT_3D) {
                             starFieldModifier(
-                                animated = !timerState.isPaused && !timerState.isWaitingOk && !timerState.isWalking,
+                                animated = !timerState.isPaused && !timerState.isWaitingOk,
                                 lap = timerState.lapCount,
                                 sessionElapsedMs = timerState.totalElapsedMillis
                             )

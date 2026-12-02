@@ -104,6 +104,8 @@
   - Условие закрытия экранов при сигнале (строка с `isWaitingForConfirmation && (showSettings || showSoundSheet || ...)`) дополнить `showWalkSoundSheet`. Там же, где сбрасывается `showSoundSheet = false`, сбрасывать и `showWalkSoundSheet`.
   - **Проверка:** `EXIT=0`.
 
+- [x] **A.7 Фоновая анимация во время прогулки.** В `MainActivity.kt` в вызове `starFieldModifier(animated = ...)` убрать условие `&& !timerState.isWalking`. Анимация по-прежнему идёт только когда окно на экране (`windowFocused`). **Проверка:** `EXIT=0`.
+
 ## Этап B. Экран статистики прогулок
 
 - [x] **B.1 Логика периодов (`WalkLog.kt` + тест `WalkLogTest.kt`).**
