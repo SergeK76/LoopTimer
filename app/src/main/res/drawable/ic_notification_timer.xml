@@ -1,24 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Значок в шапке Android: та же картинка, что у иконки приложения (секундомер с «42»),
+     только одним цветом. Шапка берёт лишь прозрачность, поэтому «дорожка» кольца — полупрозрачная,
+     дуга прогресса и цифры — сплошные. Координаты как у иконки (108×108), обрезано по рисунку. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportWidth="70"
+    android:viewportHeight="70">
 
-    <path
-        android:pathData="M12.25,6.9 A7.1,7.1 0,1 0,17.89 10.03"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.05"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M16.55,7 L16.05,11.2 L20.5,9.3 Z"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M12,14 V9.6"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.9"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M9.85,2.3 H14.15 Q14.9,2.3 14.9,3.05 V3.55 Q14.9,4.3 14.15,4.3 H9.85 Q9.1,4.3 9.1,3.55 V3.05 Q9.1,2.3 9.85,2.3 Z"
-        android:fillColor="#FFFFFF" />
+    <group
+        android:translateX="-19"
+        android:translateY="-18">
+
+        <!-- кнопка сверху -->
+        <path
+            android:pathData="M48 19h12l2 7H46z"
+            android:fillColor="#FFFFFF" />
+
+        <!-- дорожка кольца -->
+        <path
+            android:pathData="M26,56 A28,28 0,1 0,82,56 A28,28 0,1 0,26,56 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeAlpha="0.4"
+            android:strokeWidth="6" />
+
+        <!-- дуга прогресса -->
+        <path
+            android:pathData="M54,28 A28,28 0,1 1,28.62 67.84"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+
+        <!-- «4» -->
+        <path
+            android:pathData="M45 46l-8 13h14m-4-13v20"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- «2» -->
+        <path
+            android:pathData="M56.5 50c1.1-2.9 3.6-4.5 6.7-4.5 3.8 0 6.3 2 6.3 5.4 0 3.5-2.6 5.8-5.6 8.4l-7.2 6.6H70"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
 </vector>
