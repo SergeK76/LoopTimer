@@ -18,16 +18,19 @@ O LoopTimer nasceu de uma necessidade simples. Uma pessoa próxima estava se rec
 
 ## Recursos
 
-* **Confirme cada volta:** ao chegar a `00:00`, o temporizador aguarda e repete o alerta até você tocar em **OK** no app ou na notificação. **Parar** encerra a sessão.
+* **Confirme cada volta:** ao chegar a `00:00`, o temporizador aguarda e repete o alerta até você tocar em **OK** no app ou na notificação. **Parar** existe só no app e pede confirmação.
 * **Pausa:** pause e retome o temporizador no app ou pela notificação.
 * **Configure o intervalo:** escolha horas (`00–23`), minutos (`00–59`) e segundos (`00–59`) nos seletores ou use uma predefinição. Toque e segure uma predefinição para alterar o tempo. Os quatro últimos intervalos iniciados aparecem abaixo das predefinições para reutilização rápida.
 * **Acompanhe a sessão:** veja a volta atual, o status de espera e o tempo total decorrido.
+* **Modo caminhada (opcional):** ative em Configurações → Caminhadas. Após o sinal, toque em **Iniciar caminhada**: sinal, vibração e flash param, um cronômetro conta a caminhada e o som da caminhada toca. A bandeira de chegada salva a caminhada e inicia o próximo descanso. A tela e a notificação mostram o número da caminhada de hoje.
+* **Som da caminhada a partir de uma pasta:** escolha uma melodia ou uma pasta. A pasta toca como um audiolivro: arquivos em ordem natural (2 antes de 10), de onde parou, voltando 30 segundos. O som da caminhada toca como mídia: os botões de volume o controlam e ele vai para os fones.
+* **Histórico de caminhadas:** o ícone de gráfico no cabeçalho abre totais por dia, semana, mês ou ano; as setas pulam para períodos com caminhadas. O primeiro dia da semana é escolhido nas Configurações. Toque e segure uma caminhada para apagá-la.
 * **Escolha os sons:** ouça sons do sistema para alarme, notificação e toque, ou selecione um arquivo de áudio do dispositivo. Um interruptor separado desativa o som sem perder o toque escolhido.
 * **Vibração e flash:** ative a vibração ou o flash da câmera para os alertas. Há também um teste de vibração.
 * **Controle a tela:** acenda a tela quando um alerta começar ou mantenha-a ligada durante o temporizador.
 * **Escolha a aparência:** órbita 3D ou números clássicos, tema claro ou escuro. Funciona na vertical e na horizontal. Escolha entre seis paletas de cores para cada tema.
 * **9 idiomas:** inglês, russo, espanhol, português, alemão, francês, chinês simplificado, hindi e italiano.
-* **Funciona em segundo plano:** um serviço em primeiro plano e um WakeLock mantêm o temporizador ativo com a tela bloqueada. Se o Android fechar o app, o temporizador se restaura sozinho.
+* **Funciona em segundo plano:** o fim de cada volta é agendado como alarme do Android, então o sinal chega na hora com a tela apagada e na economia de bateria. Um serviço em primeiro plano mantém o temporizador e, se o Android fechar o app, o temporizador se restaura.
 
 ## Gerar o APK localmente
 

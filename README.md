@@ -18,16 +18,19 @@ LoopTimer started with a simple need. Someone close to me was recovering after a
 
 ## Features
 
-* **Confirm each loop:** when the timer reaches `00:00`, it waits and keeps alerting until you tap **OK** on the app or its notification. Tap **Stop** to end the session.
+* **Confirm each loop:** when the timer reaches `00:00`, it waits and keeps alerting until you tap **OK** in the app or its notification. **Stop** is available only in the app and asks for confirmation.
 * **Pause anytime:** pause and resume the timer in the app or from its notification.
 * **Set an interval:** choose hours (`00–23`), minutes (`00–59`), and seconds (`00–59`) with scroll wheels, or use a preset. Long-press a preset to change its time. The last four intervals you started appear below the presets for quick reuse.
 * **Track your session:** see the current loop, waiting status, and total elapsed time.
+* **Walk mode (optional):** turn it on in Settings → Walks. After the signal, tap **Start walk**: the signal, vibration and flash stop, a stopwatch counts the walk, and the walk sound plays. Tap the finish flag to save the walk and start the next rest. The screen and notification show today's walk number.
+* **Walk sound from a folder:** pick a melody or a folder for the walk. A folder plays like an audiobook: files in natural order (2 before 10), resuming where you stopped, rewound by 30 seconds. The walk sound plays as media, so the volume buttons control it and it goes to headphones.
+* **Walk history:** the chart icon in the header opens walk totals for a day, week, month or year, with arrows to move between periods that have walks. Choose the first day of the week in Settings. Long-press a walk to delete it.
 * **Choose alert sounds:** preview system alarm, notification, and ringtone sounds, or select an audio file from your device. A separate switch turns sound off without losing your selected sound.
 * **Use vibration and flash:** enable vibration or the camera flash for alerts. The app also offers a test vibration.
 * **Control the screen:** wake the screen when an alert starts or keep it on while the timer runs.
 * **Choose a display and theme:** use the 3D orbit or classic digits, and switch between light and dark themes. Portrait and landscape layouts are supported. Pick one of six color palettes for each theme.
 * **Use your language:** English, Russian, Spanish, Portuguese, German, French, Simplified Chinese, Hindi, and Italian.
-* **Keep timing in the background:** a foreground service and wake lock keep the timer running when the screen is locked. If Android closes the app, the timer restores itself.
+* **Keep timing in the background:** each lap end is scheduled as an Android alarm clock, so the signal arrives on time with the screen off and in battery saver mode. A foreground service keeps the timer running, and if Android closes the app, the timer restores itself.
 
 ## Build the APK locally
 

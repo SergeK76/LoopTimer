@@ -8,7 +8,10 @@
 - Walk mode (off by default, in Settings): after the lap signal, the notification button starts a walk with a stopwatch. The lap signal, vibration and flash stop completely, and the walk sound starts instead. There is no vibration or flash during the walk. A finish flag ends the walk and starts the next lap. Stopping during a walk saves it.
 - Walk sound has its own switch and choice in Settings (shown only in walk mode): a melody or a folder. The regular lap signal is always a single melody; a folder cannot be chosen for it.
 - Walk sound from a folder: audio files play one after another in natural order (2 before 10), like an audiobook, and resume where they stopped. When the walk sound starts, the folder rewinds by 30 seconds (into the previous file if less than 30 seconds had played). A "Start folder over" button resets it. The walk sound (folder or melody) plays as media: the volume buttons adjust it directly, it goes to headphones, and it quiets down during a call. The end-of-lap signal still plays as an alarm.
-- Walk history is a separate screen opened from the header: totals and walks for a day, week, month and year, with arrows to move between periods. The week starts as set on the phone. A walk belongs to the day it started; a walk can be deleted with a long press.
+- Walk history is a separate screen opened by the chart icon in the header: totals and walks for a day, week, month and year. The arrows jump to the nearest period with walks and turn off when there are none. A walk belongs to the day it started; a walk can be deleted with a long press.
+- Settings have a separate Walks section: walk mode, walk sound and the first day of the week (phone default, Monday or Sunday).
+- During a walk the screen and the notification show today's walk number instead of the lap number. In landscape the walk view is one centered block, and the star animation keeps running.
+- The status bar icon now matches the app icon (a stopwatch with 42) in one color.
 
 ## 1.1
 

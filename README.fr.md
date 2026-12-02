@@ -18,16 +18,19 @@ LoopTimer est né d’un besoin simple. Une personne qui m’est chère se remet
 
 ## Fonctionnalités
 
-* **Confirmer chaque tour :** à `00:00`, le minuteur attend et répète l’alerte jusqu’à ce que vous appuyiez sur **OK** dans l’application ou la notification. **Arrêter** termine la session.
+* **Confirmer chaque tour :** à `00:00`, le minuteur attend et répète l’alerte jusqu’à ce que vous touchiez **OK** dans l’application ou la notification. **Arrêter** n’existe que dans l’application et demande une confirmation.
 * **Pause :** mettez le minuteur en pause et reprenez-le dans l’application ou depuis la notification.
 * **Régler l’intervalle :** choisissez les heures (`00–23`), les minutes (`00–59`) et les secondes (`00–59`) avec les molettes, ou utilisez un préréglage. Appuyez longuement sur un préréglage pour modifier sa durée. Les quatre derniers intervalles lancés s’affichent sous les préréglages pour être réutilisés rapidement.
 * **Suivre la session :** consultez le tour en cours, l’état d’attente et la durée totale écoulée.
+* **Mode promenade (facultatif) :** activez-le dans Paramètres → Promenades. Après le signal, touchez **Commencer la promenade** : signal, vibration et flash s’arrêtent, un chronomètre compte la promenade et le son de promenade joue. Le drapeau d’arrivée enregistre la promenade et lance le repos suivant. L’écran et la notification affichent le numéro de la promenade du jour.
+* **Son de promenade depuis un dossier :** choisissez une mélodie ou un dossier. Le dossier se lit comme un livre audio : fichiers dans l’ordre naturel (2 avant 10), reprise là où vous vous êtes arrêté, avec un retour de 30 secondes. Le son de promenade est lu comme un média : les boutons de volume le règlent et il passe dans les écouteurs.
+* **Historique des promenades :** l’icône graphique de l’en-tête ouvre les totaux par jour, semaine, mois ou année ; les flèches sautent aux périodes avec des promenades. Le premier jour de la semaine se choisit dans les paramètres. Un appui long supprime une promenade.
 * **Choisir une sonnerie :** écoutez les sons système d’alarme, de notification et d’appel, ou sélectionnez un fichier audio sur votre appareil. Un interrupteur dédié coupe le son sans perdre la sonnerie choisie.
 * **Vibration et flash :** activez la vibration ou le flash de l’appareil photo pour les alertes. Un test de vibration est également disponible.
 * **Contrôler l’écran :** réveillez l’écran au début d’une alerte ou gardez-le allumé pendant le minuteur.
 * **Choisir l’affichage et le thème :** orbite 3D ou chiffres classiques, thème clair ou sombre. Les modes portrait et paysage sont pris en charge. Six palettes de couleurs au choix pour chaque thème.
 * **9 langues :** anglais, russe, espagnol, portugais, allemand, français, chinois simplifié, hindi et italien.
-* **Fonctionnement en arrière-plan :** un service de premier plan et un WakeLock maintiennent le minuteur actif lorsque l’écran est verrouillé. Si Android ferme l’application, le minuteur se rétablit tout seul.
+* **Fonctionnement en arrière-plan :** chaque fin de tour est programmée comme une alarme Android, le signal arrive donc à l’heure écran éteint et en économie d’énergie. Un service de premier plan maintient le minuteur et, si Android ferme l’application, le minuteur se restaure.
 
 ## Créer l’APK localement
 

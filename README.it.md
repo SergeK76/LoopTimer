@@ -18,16 +18,19 @@ LoopTimer è nato da un’esigenza semplice. Una persona a me cara si stava ripr
 
 ## Funzionalità
 
-* **Conferma ogni giro:** quando il timer raggiunge `00:00`, attende e ripete l’avviso finché non tocchi **OK** nell’app o nella notifica. **Ferma** termina la sessione.
+* **Conferma ogni giro:** quando il timer raggiunge `00:00`, attende e ripete l’avviso finché non tocchi **OK** nell’app o nella notifica. **Stop** è solo nell’app e chiede conferma.
 * **Pausa:** metti in pausa e riprendi il timer dall’app o dalla notifica.
 * **Imposta l’intervallo:** scegli ore (`00–23`), minuti (`00–59`) e secondi (`00–59`) con le rotelle oppure usa una preimpostazione. Tieni premuta una preimpostazione per cambiarne la durata. Gli ultimi quattro intervalli avviati compaiono sotto le preimpostazioni per riutilizzarli rapidamente.
 * **Segui la sessione:** visualizza il giro corrente, lo stato di attesa e il tempo totale trascorso.
+* **Modalità passeggiata (facoltativa):** attivala in Impostazioni → Passeggiate. Dopo il segnale tocca **Inizia passeggiata**: segnale, vibrazione e flash si fermano, un cronometro conta la passeggiata e suona il suono della passeggiata. La bandiera d’arrivo salva la passeggiata e avvia il riposo successivo. Schermo e notifica mostrano il numero della passeggiata di oggi.
+* **Suono della passeggiata da una cartella:** scegli una melodia o una cartella. La cartella suona come un audiolibro: file in ordine naturale (2 prima di 10), da dove ti eri fermato, con 30 secondi di riavvolgimento. Il suono della passeggiata è riprodotto come media: lo regolano i tasti del volume e va nelle cuffie.
+* **Cronologia passeggiate:** l’icona grafico nell’intestazione apre i totali per giorno, settimana, mese o anno; le frecce saltano ai periodi con passeggiate. Il primo giorno della settimana si sceglie nelle impostazioni. Tieni premuta una passeggiata per eliminarla.
 * **Scegli i suoni:** ascolta in anteprima i suoni di sistema per sveglia, notifiche e chiamate, oppure scegli un file audio dal dispositivo. Un interruttore separato disattiva il suono senza perdere quello scelto.
 * **Vibrazione e flash:** attiva la vibrazione o il flash della fotocamera per gli avvisi. È disponibile anche un test della vibrazione.
 * **Controlla lo schermo:** riattiva lo schermo all’inizio di un avviso oppure mantienilo acceso durante il timer.
 * **Scegli visualizzazione e tema:** orbita 3D o cifre classiche, tema chiaro o scuro. Funziona sia in verticale sia in orizzontale. Scegli tra sei palette di colori per ogni tema.
 * **9 lingue:** inglese, russo, spagnolo, portoghese, tedesco, francese, cinese semplificato, hindi e italiano.
-* **Funziona in background:** un servizio in primo piano e un WakeLock mantengono attivo il timer con lo schermo bloccato. Se Android chiude l’app, il timer si ripristina da solo.
+* **Funziona in background:** la fine di ogni giro è programmata come sveglia Android, quindi il segnale arriva puntuale a schermo spento e in risparmio energetico. Un servizio in primo piano mantiene attivo il timer e, se Android chiude l’app, il timer si ripristina.
 
 ## Creare l’APK in locale
 

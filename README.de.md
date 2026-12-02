@@ -18,16 +18,19 @@ LoopTimer entstand aus einem einfachen Bedarf. Ein mir nahestehender Mensch erho
 
 ## Funktionen
 
-* **Jede Runde bestätigen:** Bei `00:00` wartet der Timer und wiederholt das Signal, bis du in der App oder in der Benachrichtigung auf **OK** tippst. **Stopp** beendet die Sitzung.
+* **Jede Runde bestätigen:** Bei `00:00` wartet der Timer und wiederholt das Signal, bis du in der App oder in der Benachrichtigung auf **OK** tippst. **Stopp** gibt es nur in der App, mit Bestätigung.
 * **Pausieren:** Pausiere den Timer und setze ihn in der App oder über die Benachrichtigung fort.
 * **Intervall einstellen:** Wähle Stunden (`00–23`), Minuten (`00–59`) und Sekunden (`00–59`) über Drehregler oder nutze eine Voreinstellung. Halte eine Voreinstellung gedrückt, um ihre Dauer zu ändern. Die letzten vier gestarteten Intervalle erscheinen unter den Voreinstellungen und lassen sich schnell wiederverwenden.
 * **Sitzung verfolgen:** Sieh die aktuelle Runde, den Wartezustand und die gesamte verstrichene Zeit.
+* **Spaziergang-Modus (optional):** in Einstellungen → Spaziergänge einschalten. Tippe nach dem Signal auf **Spaziergang starten**: Signal, Vibration und Blitz stoppen, eine Stoppuhr läuft, und der Spaziergang-Ton spielt. Die Zielflagge speichert den Spaziergang und startet die nächste Pause. Bildschirm und Benachrichtigung zeigen die Nummer des heutigen Spaziergangs.
+* **Spaziergang-Ton aus einem Ordner:** Wähle eine Melodie oder einen Ordner. Ein Ordner spielt wie ein Hörbuch: Dateien in natürlicher Reihenfolge (2 vor 10), ab der letzten Stelle, 30 Sekunden zurückgespult. Der Ton läuft als Medienwiedergabe: Lautstärketasten regeln ihn, und er geht an Kopfhörer.
+* **Spaziergang-Verlauf:** Das Diagramm-Symbol in der Kopfzeile zeigt Summen für Tag, Woche, Monat oder Jahr; Pfeile springen zu Zeiträumen mit Spaziergängen. Den ersten Wochentag wählst du in den Einstellungen. Lange tippen löscht einen Spaziergang.
 * **Signalton auswählen:** Höre Systemtöne für Alarm, Benachrichtigung und Klingelton vor oder wähle eine Audiodatei auf deinem Gerät. Ein eigener Schalter schaltet den Ton stumm, die gewählte Melodie bleibt dabei erhalten.
 * **Vibration und Blitz:** Aktiviere Vibration oder Kamerablitz für Signale. Eine Vibration kann auch getestet werden.
 * **Bildschirm steuern:** Schalte den Bildschirm beim Signal ein oder halte ihn während des Timers eingeschaltet.
 * **Anzeige und Design wählen:** 3D-Orbit oder klassische Ziffern sowie helles oder dunkles Design. Hoch- und Querformat werden unterstützt. Für jedes Design stehen sechs Farbpaletten zur Wahl.
 * **9 Sprachen:** Englisch, Russisch, Spanisch, Portugiesisch, Deutsch, Französisch, vereinfachtes Chinesisch, Hindi und Italienisch.
-* **Im Hintergrund aktiv:** Ein Foreground Service und ein WakeLock halten den Timer bei gesperrtem Bildschirm am Laufen. Schließt Android die App, stellt sich der Timer von selbst wieder her.
+* **Im Hintergrund aktiv:** Jedes Rundenende wird als Android-Wecker geplant, daher kommt das Signal auch bei ausgeschaltetem Bildschirm und im Energiesparmodus pünktlich. Ein Foreground Service hält den Timer am Laufen; schließt Android die App, stellt sich der Timer wieder her.
 
 ## APK lokal erstellen
 
