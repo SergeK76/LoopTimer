@@ -937,7 +937,11 @@ class TimerService : Service() {
         val countingDown = !isWaitingOk && !paused && !walking
         val lap = "${strings.lapPrefix}$currentLap"
         val status = when {
-            walking -> "${strings.walkStatus} • $lap"
+            // номер текущей прогулки за сегодня — как на главном экране
+            walking -> {
+                val n = walksOn(java.time.LocalDate.now(), settings.loadWalks(), java.time.ZoneId.systemDefault()).size + 1
+                "${strings.walkNumberPrefix}$n"
+            }
             isWaitingOk -> "$lap • ${strings.lapEndedStatus}"
             paused -> "$lap • ${strings.pausedStatus}"
             else -> lap
