@@ -85,4 +85,14 @@ class FolderPlaybackTest {
         assertFalse(isAudioFile("x.txt", "text/plain"))
         assertFalse(isAudioFile("noext", null))
     }
+
+    @Test
+    fun rewindPoint_cases() {
+        assertEquals(3 to 15_000L, rewindPoint(3, 45_000L, 30_000L, 100_000L))
+        assertEquals(3 to 0L, rewindPoint(3, 30_000L, 30_000L, 100_000L))
+        assertEquals(2 to 80_000L, rewindPoint(3, 10_000L, 30_000L, 100_000L))
+        assertEquals(2 to 0L, rewindPoint(3, 10_000L, 30_000L, 5_000L))
+        assertEquals(0 to 0L, rewindPoint(0, 10_000L, 30_000L, 100_000L))
+        assertEquals(3 to 0L, rewindPoint(3, 10_000L, 30_000L, null))
+    }
 }

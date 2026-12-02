@@ -76,3 +76,17 @@ internal fun isAudioFile(name: String, mime: String?): Boolean {
     val ext = name.substringAfterLast('.', "").lowercase()
     return ext in AUDIO_EXTENSIONS
 }
+
+internal const val WALK_REWIND_MS = 30_000L
+
+/**
+ * Откат перед продолжением: (индекс, позиция). prevDurationMs — длина файла index-1 (null, если не узнали).
+ * pos >= rewind → тот же файл, pos - rewind. Иначе index == 0 → (0, 0).
+ * Иначе prevDurationMs == null или <= 0 → (index, 0). Иначе (index-1, max(0, prevDuration - (rewind - pos))).
+ */
+internal fun rewindPoint(index: Int, posMs: Long, rewindMs: Long, prevDurationMs: Long?): Pair<Int, Long> {
+    if (posMs >= rewindMs) return index to (posMs - rewindMs)
+    if (index == 0) return 0 to 0L
+    if (prevDurationMs == null || prevDurationMs <= 0L) return index to 0L
+    return (index - 1) to maxOf(0L, prevDurationMs - (rewindMs - posMs))
+}

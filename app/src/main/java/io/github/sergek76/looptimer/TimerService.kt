@@ -13,6 +13,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -231,11 +232,12 @@ class TimerService : Service() {
             waitingStartElapsed = 0L
         }
 
-        stopEffects()
+        stopAlerts() // сигнал, вибрация и вспышка — полностью стоп
         isWaitingOk = false
         isWalking = true
         walkStartElapsed = now
         walkStartEpochMs = System.currentTimeMillis()
+        startWalkSound()
         acquireWakeLock(timeoutMs = 4 * 60 * 60 * 1000L)
         _state.value = _state.value.copy(isWaitingOk = false, isWalking = true, walkStartElapsed = now)
         updateNotification(0L)
@@ -381,7 +383,7 @@ class TimerService : Service() {
             RestoreState.PAUSED -> Unit
             RestoreState.WALKING -> {
                 acquireWakeLock(timeoutMs = 4 * 60 * 60 * 1000L)
-                startSound() // только звук, без вибрации и вспышки
+                startWalkSound() // только звук прогулки, без вибрации и вспышки
                 startWalkPersister()
             }
         }
@@ -516,7 +518,7 @@ class TimerService : Service() {
             wakeScreenBriefly()
         }
 
-        startSound()
+        startSignalSound()
 
         alertJob = serviceScope.launch {
             while (isActive && isWaitingOk) {
@@ -531,16 +533,23 @@ class TimerService : Service() {
         }
     }
 
-    /** Играть сигнал: папку или одиночную мелодию — как выбрано в настройках. */
-    private fun startSound() {
+    /** Обычный сигнал конца круга: только одиночная мелодия (папку не смотрим). */
+    private fun startSignalSound() {
         if (!settings.soundEnabled) return
+        val uriStr = settings.ringtoneUri
+        if (!uriStr.isNullOrBlank()) playSingleUri(Uri.parse(uriStr))
+    }
+
+    /** Звук прогулки: папка или мелодия (если своей нет — основная). */
+    private fun startWalkSound() {
+        if (!settings.walkSoundEnabled) return
         val folder = settings.soundFolderUri
         if (settings.soundSourceIsFolder && folder != null) {
             playFolder(Uri.parse(folder))
             return
         }
-        val uriStr = settings.ringtoneUri
-        if (!uriStr.isNullOrBlank()) playSingleUri(Uri.parse(uriStr))
+        val u = settings.walkRingtoneUri ?: settings.ringtoneUri
+        if (!u.isNullOrBlank()) playSingleUri(Uri.parse(u))
     }
 
     /** Звук должен играть, пока ждём «ОК». */
@@ -602,10 +611,20 @@ class TimerService : Service() {
         folderLoadJob = serviceScope.launch {
             val tracks = withContext(Dispatchers.IO) { listFolderTracks(applicationContext, treeUri) }
             if (!soundShouldPlay()) return@launch // пока читали — нажали ОК/Стоп
-            val start = resumePoint(tracks, treeUri.toString(), settings.folderPosition)
+            val saved = settings.folderPosition
+            var start = resumePoint(tracks, treeUri.toString(), saved)
             if (start == null) { // пусто или нет доступа
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { playSingleUri(it) }
                 return@launch
+            }
+            // откат на 30 с — только если запомненный файл найден по точному имени
+            if (saved != null && saved.folderUri == treeUri.toString() && tracks[start.first].name == saved.trackName) {
+                val idx = start.first
+                val prevDuration = if (start.second < WALK_REWIND_MS && idx > 0) {
+                    withContext(Dispatchers.IO) { trackDuration(treeUri, tracks[idx - 1]) }
+                } else null
+                start = rewindPoint(idx, start.second, WALK_REWIND_MS, prevDuration)
+                if (!soundShouldPlay()) return@launch // пока читали длину — нажали стоп
             }
             folderTreeUri = treeUri
             folderTracks = tracks
@@ -613,6 +632,19 @@ class TimerService : Service() {
             requestFolderFocus()
             playTrack(start.first, start.second)
             startFolderSaver()
+        }
+    }
+
+    /** Длина файла в мс; не удалось узнать — null. */
+    private fun trackDuration(treeUri: Uri, track: FolderTrack): Long? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(applicationContext, trackUri(treeUri, track.documentId))
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { r.release() } catch (_: Exception) {}
         }
     }
 

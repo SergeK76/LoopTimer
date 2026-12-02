@@ -397,6 +397,9 @@ fun LoopTimerScreen(
     var soundFolderTitle by remember { mutableStateOf(settings.soundFolderTitle ?: "") }
     var folderPosRefresh by remember { mutableIntStateOf(0) }
     var showSoundSheet by rememberSaveable { mutableStateOf(false) }
+    var showWalkSoundSheet by rememberSaveable { mutableStateOf(false) }
+    var walkSoundEnabled by remember { mutableStateOf(settings.walkSoundEnabled) }
+    var walkRingtoneTitle by remember { mutableStateOf(settings.walkRingtoneTitle) }
     var showStopDialog by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var presetSeconds by remember { mutableStateOf(DEFAULT_PRESETS.indices.map(settings::getPresetSeconds)) }
@@ -783,6 +786,7 @@ fun LoopTimerScreen(
 
     BackHandler(enabled = showSettings) {
         showSoundSheet = false
+        showWalkSoundSheet = false
         showSettings = false
     }
 
@@ -874,18 +878,7 @@ fun LoopTimerScreen(
 
                 ListItem(
                     headlineContent = { Text(strings.soundTitle) },
-                    supportingContent = {
-                        if (soundSourceIsFolder) {
-                            Column {
-                                Text("${strings.folderPrefix}$soundFolderTitle")
-                                folderPos?.let {
-                                    Text("${strings.folderNowAt}${it.trackName} · ${formatDuration(it.positionMs)}")
-                                }
-                            }
-                        } else {
-                            Text(ringtoneTitle)
-                        }
-                    },
+                    supportingContent = { Text(ringtoneTitle) },
                     leadingContent = {
                         Icon(Icons.Default.Notifications, contentDescription = null)
                     },
@@ -914,18 +907,6 @@ fun LoopTimerScreen(
                         showSoundSheet = true
                     }
                 )
-
-                if (soundSourceIsFolder && !timerState.isRunning) {
-                    TextButton(
-                        onClick = {
-                            settings.folderPosition = null
-                            folderPosRefresh++
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    ) {
-                        Text(strings.folderRestart)
-                    }
-                }
 
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -993,6 +974,61 @@ fun LoopTimerScreen(
                     }
                 )
 
+                if (walkModeEnabled) {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+                    // Звук прогулки: играет после «Начать прогулку»; здесь можно выбрать и папку
+                    ListItem(
+                        headlineContent = { Text(strings.walkSoundTitle) },
+                        supportingContent = {
+                            if (soundSourceIsFolder) {
+                                Column {
+                                    Text("${strings.folderPrefix}$soundFolderTitle")
+                                    folderPos?.let {
+                                        Text("${strings.folderNowAt}${it.trackName} · ${formatDuration(it.positionMs)}")
+                                    }
+                                }
+                            } else {
+                                Text(walkRingtoneTitle ?: ringtoneTitle)
+                            }
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.DirectionsWalk, contentDescription = null)
+                        },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                VerticalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp).height(28.dp)
+                                )
+                                Switch(
+                                    checked = walkSoundEnabled,
+                                    onCheckedChange = { enabled ->
+                                        walkSoundEnabled = enabled
+                                        settings.walkSoundEnabled = enabled
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier.clickable { showWalkSoundSheet = true }
+                    )
+
+                    if (soundSourceIsFolder && !timerState.isRunning) {
+                        TextButton(
+                            onClick = {
+                                settings.folderPosition = null
+                                folderPosRefresh++
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            Text(strings.folderRestart)
+                        }
+                    }
+                }
             }
 
             val screenAndLanguageSettings: @Composable () -> Unit = {
@@ -1219,27 +1255,46 @@ fun LoopTimerScreen(
             settings = settings,
             currentTitle = ringtoneTitle,
             onConfirmLap = null,
+            allowFolder = false,
             onDismiss = { showSoundSheet = false },
-            onFolderSelected = { title ->
-                soundSourceIsFolder = true
-                soundFolderTitle = title
-                folderPosRefresh++
-                showSoundSheet = false
-            },
+            onFolderSelected = { },
             onSelected = { title, uriStr ->
                 settings.ringtoneUri = uriStr
                 settings.customRingtoneTitle = title
-                settings.soundSourceIsFolder = false
-                soundSourceIsFolder = false
                 ringtoneTitle = title
                 showSoundSheet = false
             }
         )
     }
 
+    if (showWalkSoundSheet) {
+        SoundBrowserSheet(
+            settings = settings,
+            currentTitle = walkRingtoneTitle ?: ringtoneTitle,
+            onConfirmLap = null,
+            allowFolder = true,
+            initialUri = settings.walkRingtoneUri ?: settings.ringtoneUri,
+            onDismiss = { showWalkSoundSheet = false },
+            onFolderSelected = { title ->
+                soundSourceIsFolder = true
+                soundFolderTitle = title
+                folderPosRefresh++
+                showWalkSoundSheet = false
+            },
+            onSelected = { title, uriStr ->
+                settings.walkRingtoneUri = uriStr
+                settings.walkRingtoneTitle = title
+                walkRingtoneTitle = title
+                settings.soundSourceIsFolder = false
+                soundSourceIsFolder = false
+                showWalkSoundSheet = false
+            }
+        )
+    }
+
     // Круг закончился, а основной экран закрыт настройками, меню мелодий или пасхалкой —
     // показываем окно поверх всего. Оно стоит последним, чтобы быть сверху.
-    if (isWaitingForConfirmation && (showSettings || showSoundSheet || showDeveloperPlanet)) {
+    if (isWaitingForConfirmation && (showSettings || showSoundSheet || showWalkSoundSheet || showDeveloperPlanet)) {
         AppDialog(
             icon = Icons.Default.Notifications,
             title = "${strings.lapPrefix}${timerState.lapCount}",
@@ -1858,9 +1913,11 @@ fun SoundBrowserSheet(
     settings: SettingsManager,
     currentTitle: String,
     onConfirmLap: (() -> Unit)?,
+    allowFolder: Boolean,
     onDismiss: () -> Unit,
     onFolderSelected: (String) -> Unit,
-    onSelected: (String, String?) -> Unit
+    onSelected: (String, String?) -> Unit,
+    initialUri: String? = settings.ringtoneUri
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -1898,7 +1955,7 @@ fun SoundBrowserSheet(
     var selectedTitle by remember { mutableStateOf(currentTitle) }
     var selectedUri by remember {
         mutableStateOf(
-            settings.ringtoneUri
+            initialUri
         )
     }
 
@@ -2063,17 +2120,19 @@ fun SoundBrowserSheet(
                 Text(strings.pickFromDevice)
             }
 
-            OutlinedButton(
-                onClick = {
-                    stopPreview()
-                    folderPickerLauncher.launch(null)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.Folder, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.pickFolder)
+            if (allowFolder) {
+                OutlinedButton(
+                    onClick = {
+                        stopPreview()
+                        folderPickerLauncher.launch(null)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.Folder, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.pickFolder)
+                }
             }
 
             if (selectedUri != null && soundOptions.none { it.uriString == selectedUri }) {

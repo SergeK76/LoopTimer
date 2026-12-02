@@ -126,7 +126,7 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("flash_enabled", false)
         set(value) = prefs.edit().putBoolean("flash_enabled", value).apply()
 
-    // Сигнал из папки: играем файлы папки по порядку, место запоминается
+    // Звук прогулки из папки: файлы папки по порядку, место запоминается
     var soundSourceIsFolder: Boolean
         get() = prefs.getBoolean("sound_source_folder", false)
         set(value) = prefs.edit().putBoolean("sound_source_folder", value).apply()
@@ -161,6 +161,19 @@ class SettingsManager(context: Context) {
     var walkModeEnabled: Boolean
         get() = prefs.getBoolean("walk_mode_enabled", false)
         set(value) = prefs.edit().putBoolean("walk_mode_enabled", value).apply()
+
+    // Звук прогулки: свой переключатель и своя мелодия (null — берётся основная мелодия)
+    var walkSoundEnabled: Boolean
+        get() = prefs.getBoolean("walk_sound_enabled", true)
+        set(value) = prefs.edit().putBoolean("walk_sound_enabled", value).apply()
+
+    var walkRingtoneUri: String?
+        get() = prefs.getString("walk_ringtone_uri", null)
+        set(value) = prefs.edit().putString("walk_ringtone_uri", value).apply()
+
+    var walkRingtoneTitle: String?
+        get() = prefs.getString("walk_ringtone_title", null)
+        set(value) = prefs.edit().putString("walk_ringtone_title", value).apply()
 
     // История прогулок — отдельно от сессии: clearSession() её не стирает
     private val walkPrefs = context.getSharedPreferences("loop_timer_walks", Context.MODE_PRIVATE)
