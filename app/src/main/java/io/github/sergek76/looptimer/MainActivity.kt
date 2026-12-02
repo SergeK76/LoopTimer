@@ -1363,7 +1363,9 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
 
     val (from, to) = periodRange(period, anchor, firstDow)
     val inPeriod = walksIn(from, to, walks, zone)
-    val nextDisabled = periodRange(period, shiftPeriod(period, anchor, 1), firstDow).first.isAfter(today)
+    // Листаем сразу к ближайшему периоду с прогулками; нет данных в ту сторону — кнопка выключена
+    val prevDay = prevDataDay(from, walks, zone)
+    val nextDay = nextDataDay(to, walks, zone, today)
 
     val mediumDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     val periodLabel = when (period) {
@@ -1392,7 +1394,10 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { anchorEpochDay = shiftPeriod(period, anchor, -1).toEpochDay() }) {
+            IconButton(
+                onClick = { prevDay?.let { anchorEpochDay = it.toEpochDay() } },
+                enabled = prevDay != null
+            ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = strings.previousPeriod)
             }
             Text(
@@ -1402,8 +1407,8 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
                 style = MaterialTheme.typography.titleMedium
             )
             IconButton(
-                onClick = { anchorEpochDay = shiftPeriod(period, anchor, 1).toEpochDay() },
-                enabled = !nextDisabled
+                onClick = { nextDay?.let { anchorEpochDay = it.toEpochDay() } },
+                enabled = nextDay != null
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = strings.nextPeriod)
             }

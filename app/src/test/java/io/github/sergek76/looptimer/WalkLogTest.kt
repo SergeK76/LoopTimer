@@ -118,4 +118,26 @@ class WalkLogTest {
         assertEquals(10 * 60_000L, totals.first { it.first == YearMonth.of(2026, 3) }.second)
         assertEquals(0L, totals.first { it.first == YearMonth.of(2026, 4) }.second)
     }
+
+    @Test
+    fun prevDataDay_skipsEmptyPeriods() {
+        val a = walk(2026, 11, 3, 10, 0, 10, 10)
+        val b = walk(2026, 11, 20, 10, 0, 10, 10)
+        assertEquals(LocalDate.of(2026, 11, 20), prevDataDay(LocalDate.of(2026, 12, 1), listOf(a, b), zone))
+        assertEquals(LocalDate.of(2026, 11, 3), prevDataDay(LocalDate.of(2026, 11, 20), listOf(a, b), zone))
+        assertEquals(null, prevDataDay(LocalDate.of(2026, 11, 3), listOf(a, b), zone))
+        assertEquals(null, prevDataDay(LocalDate.of(2026, 12, 1), emptyList(), zone))
+    }
+
+    @Test
+    fun nextDataDay_dataOrToday() {
+        val today = LocalDate.of(2026, 12, 2)
+        val a = walk(2026, 11, 3, 10, 0, 10, 10)
+        val b = walk(2026, 11, 20, 10, 0, 10, 10)
+        assertEquals(LocalDate.of(2026, 11, 20), nextDataDay(LocalDate.of(2026, 11, 3), listOf(a, b), zone, today))
+        // данных позже нет, но текущий период ещё впереди — ведём к сегодняшнему дню
+        assertEquals(today, nextDataDay(LocalDate.of(2026, 11, 20), listOf(a, b), zone, today))
+        // уже в текущем периоде — дальше некуда
+        assertEquals(null, nextDataDay(today, listOf(a, b), zone, today))
+    }
 }

@@ -85,3 +85,17 @@ internal fun monthlyTotals(year: Int, walks: List<Walk>, zone: ZoneId): List<Pai
     val byMonth = walks.groupBy { YearMonth.from(walkDay(it, zone)) }.mapValues { (_, l) -> l.sumOf { it.durationMs } }
     return (1..12).map { m -> YearMonth.of(year, m).let { it to (byMonth[it] ?: 0L) } }
 }
+
+/** Куда листать назад: последний день с прогулкой раньше from. Нет такого → null (кнопка выключена). */
+internal fun prevDataDay(from: LocalDate, walks: List<Walk>, zone: ZoneId): LocalDate? =
+    walks.map { walkDay(it, zone) }.filter { it.isBefore(from) }.maxOrNull()
+
+/**
+ * Куда листать вперёд: ближайший день с прогулкой позже to, или сегодня (если сегодня позже to) —
+ * чтобы всегда можно было вернуться к текущему периоду. Нет ни того ни другого → null.
+ */
+internal fun nextDataDay(to: LocalDate, walks: List<Walk>, zone: ZoneId, today: LocalDate): LocalDate? {
+    val later = walks.map { walkDay(it, zone) }.filter { it.isAfter(to) }
+    val withToday = if (today.isAfter(to)) later + today else later
+    return withToday.minOrNull()
+}
