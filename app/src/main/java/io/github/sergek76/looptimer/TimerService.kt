@@ -549,7 +549,10 @@ class TimerService : Service() {
             return
         }
         val u = settings.walkRingtoneUri ?: settings.ringtoneUri
-        if (!u.isNullOrBlank()) playSingleUri(Uri.parse(u))
+        if (!u.isNullOrBlank()) {
+            requestWalkFocus()
+            playSingleUri(Uri.parse(u))
+        }
     }
 
     /** Звук должен играть, пока ждём «ОК». */
@@ -560,12 +563,7 @@ class TimerService : Service() {
             // звук готовится в фоне: медленный файл не подвесит кнопки и уведомление;
             // если «ОК» нажали раньше, чем звук готов, он уже не заиграет
             val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
+                setAudioAttributes(currentSoundAttrs())
                 setDataSource(applicationContext, uri)
                 isLooping = true
             }
@@ -589,11 +587,21 @@ class TimerService : Service() {
         }
     }
 
-    // Папка играет как будильник: громкость будильника, слышно и в беззвучном режиме
-    private val folderAttrs: AudioAttributes = AudioAttributes.Builder()
+    // Сигнал конца круга — как будильник: слышно наверняка.
+    private val alarmAttrs: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+
+    // Звук прогулки (папка или мелодия) — как музыка: кнопки громкости регулируют его
+    // напрямую, звук идёт в наушники, во время звонка притихает.
+    private val walkAttrs: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .build()
+
+    /** На прогулке — как музыка, иначе (сигнал) — как будильник. */
+    private fun currentSoundAttrs(): AudioAttributes = if (isWalking) walkAttrs else alarmAttrs
 
     // Короткая блокировка сна на время перехода между файлами: пауза между закрытием
     // старого файла и стартом нового бывает на Huawei в режиме экономии
@@ -629,7 +637,7 @@ class TimerService : Service() {
             folderTreeUri = treeUri
             folderTracks = tracks
             folderErrorStreak = 0
-            requestFolderFocus()
+            requestWalkFocus()
             playTrack(start.first, start.second)
             startFolderSaver()
         }
@@ -648,10 +656,13 @@ class TimerService : Service() {
         }
     }
 
-    private fun requestFolderFocus() {
+    private fun requestWalkFocus() {
         try {
+            audioFocusRequest?.let {
+                (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it)
+            }
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(folderAttrs)
+                .setAudioAttributes(walkAttrs)
                 .build()
             audioFocusRequest = request
             // результат не проверяем: играем в любом случае
@@ -681,7 +692,7 @@ class TimerService : Service() {
         try {
             val tree = folderTreeUri ?: return
             val mp = MediaPlayer()
-            mp.setAudioAttributes(folderAttrs)
+            mp.setAudioAttributes(walkAttrs)
             mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             mp.isLooping = false
             mp.setDataSource(applicationContext, trackUri(tree, folderTracks[index].documentId))
@@ -740,9 +751,7 @@ class TimerService : Service() {
         try {
             val rt = RingtoneManager.getRingtone(applicationContext, uri)
             if (rt != null) {
-                rt.audioAttributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build()
+                rt.audioAttributes = currentSoundAttrs()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     rt.isLooping = true
                 }
