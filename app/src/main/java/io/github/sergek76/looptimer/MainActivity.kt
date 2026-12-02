@@ -69,7 +69,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -804,6 +804,10 @@ fun LoopTimerScreen(
                 },
                 actions = {
                     if (!showSettings) {
+                        // История прогулок — всегда в шапке; пусто, если прогулок не было
+                        IconButton(onClick = { showWalkHistory = true }) {
+                            Icon(Icons.Default.BarChart, contentDescription = strings.walkHistoryTitle)
+                        }
                         IconButton(onClick = { showSettings = true }) {
                             Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle)
                         }
@@ -989,24 +993,6 @@ fun LoopTimerScreen(
                     }
                 )
 
-                if (walkModeEnabled) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-
-                    ListItem(
-                        headlineContent = { Text(strings.walkHistoryTitle) },
-                        leadingContent = {
-                            Icon(Icons.Default.History, contentDescription = null)
-                        },
-                        trailingContent = {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        modifier = Modifier.clickable { showWalkHistory = true }
-                    )
-                }
             }
 
             val screenAndLanguageSettings: @Composable () -> Unit = {
