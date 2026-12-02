@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -133,6 +134,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import java.time.Instant
 import java.time.temporal.WeekFields
+import androidx.core.text.util.LocalePreferences
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -396,6 +398,7 @@ fun LoopTimerScreen(
     var soundEnabled by remember { mutableStateOf(settings.soundEnabled) }
     var flashEnabled by remember { mutableStateOf(settings.flashEnabled) }
     var walkModeEnabled by remember { mutableStateOf(settings.walkModeEnabled) }
+    var weekStart by remember { mutableStateOf(settings.weekStart) }
     var showWalkHistory by rememberSaveable { mutableStateOf(false) }
     var displayMode by remember { mutableStateOf(settings.displayMode) }
     var ringtoneTitle by remember { mutableStateOf(settings.getRingtoneTitle(context, strings)) }
@@ -1095,6 +1098,22 @@ fun LoopTimerScreen(
                     onExpandedChange = { openChoice = if (it) "language" else null },
                     onSelect = { onLanguageChange(AppLanguage.entries.getOrNull(it - 1)) }
                 )
+
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                val weekCodes = listOf("system", "mon", "sun")
+                SettingsChoice(
+                    label = strings.weekStartLabel,
+                    icon = Icons.Default.DateRange,
+                    options = listOf(strings.weekStartSystem, strings.weekStartMonday, strings.weekStartSunday),
+                    selected = weekCodes.indexOf(weekStart).coerceAtLeast(0),
+                    enabled = !isWaitingForConfirmation,
+                    expanded = openChoice == "weekStart" && !isWaitingForConfirmation,
+                    onExpandedChange = { openChoice = if (it) "weekStart" else null },
+                    onSelect = {
+                        weekStart = weekCodes[it]
+                        settings.weekStart = weekCodes[it]
+                    }
+                )
             }
 
             BoxWithConstraints(
@@ -1353,7 +1372,13 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
     val strings = LocalAppStrings.current
     val zone = ZoneId.systemDefault()
     val locale = Locale(settings.language.code)
-    val firstDow = WeekFields.of(Locale.getDefault()).firstDayOfWeek // по настройкам телефона
+    // Начало недели: настройка приложения; «как в телефоне» — через LocalePreferences
+    // (понимает настройку «первый день недели» Android 14+), иначе по языку и региону телефона
+    val firstDow = resolveWeekStart(
+        settings.weekStart,
+        try { LocalePreferences.getFirstDayOfWeek() } catch (_: Exception) { null },
+        WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    )
     val today = LocalDate.now()
     var period by rememberSaveable { mutableStateOf(WalkPeriod.DAY) }
     var anchorEpochDay by rememberSaveable { mutableStateOf(today.toEpochDay()) }

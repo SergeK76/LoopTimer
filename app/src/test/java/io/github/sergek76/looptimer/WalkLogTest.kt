@@ -140,4 +140,14 @@ class WalkLogTest {
         // уже в текущем периоде — дальше некуда
         assertEquals(null, nextDataDay(today, listOf(a, b), zone, today))
     }
+
+    @Test
+    fun resolveWeekStart_choices() {
+        assertEquals(DayOfWeek.MONDAY, resolveWeekStart("mon", "sun", DayOfWeek.SUNDAY))
+        assertEquals(DayOfWeek.SUNDAY, resolveWeekStart("sun", "mon", DayOfWeek.MONDAY))
+        assertEquals(DayOfWeek.MONDAY, resolveWeekStart("system", "mon", DayOfWeek.SUNDAY))
+        assertEquals(DayOfWeek.SATURDAY, resolveWeekStart("system", "sat", DayOfWeek.SUNDAY))
+        assertEquals(DayOfWeek.SUNDAY, resolveWeekStart("system", "", DayOfWeek.SUNDAY))
+        assertEquals(DayOfWeek.MONDAY, resolveWeekStart("system", null, DayOfWeek.MONDAY))
+    }
 }

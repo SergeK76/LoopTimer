@@ -99,3 +99,26 @@ internal fun nextDataDay(to: LocalDate, walks: List<Walk>, zone: ZoneId, today: 
     val withToday = if (today.isAfter(to)) later + today else later
     return withToday.minOrNull()
 }
+
+/** Код дня недели как у LocalePreferences ("mon", "sun", …) → DayOfWeek; неизвестный/пустой → null. */
+internal fun dayOfWeekFromCode(code: String?): DayOfWeek? = when (code) {
+    "mon" -> DayOfWeek.MONDAY
+    "tue" -> DayOfWeek.TUESDAY
+    "wed" -> DayOfWeek.WEDNESDAY
+    "thu" -> DayOfWeek.THURSDAY
+    "fri" -> DayOfWeek.FRIDAY
+    "sat" -> DayOfWeek.SATURDAY
+    "sun" -> DayOfWeek.SUNDAY
+    else -> null
+}
+
+/**
+ * Начало недели. choice — настройка приложения: "mon", "sun" или "system".
+ * "system" → systemCode (что сообщил телефон), не понятно → fallback (по языку/региону).
+ */
+internal fun resolveWeekStart(choice: String, systemCode: String?, fallback: DayOfWeek): DayOfWeek =
+    when (choice) {
+        "mon" -> DayOfWeek.MONDAY
+        "sun" -> DayOfWeek.SUNDAY
+        else -> dayOfWeekFromCode(systemCode) ?: fallback
+    }

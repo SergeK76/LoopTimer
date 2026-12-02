@@ -157,6 +157,11 @@ class SettingsManager(context: Context) {
             e.apply()
         }
 
+    // Начало недели для статистики прогулок: "system" (как в телефоне), "mon", "sun"
+    var weekStart: String
+        get() = prefs.getString("week_start", "system") ?: "system"
+        set(value) = prefs.edit().putString("week_start", value).apply()
+
     // Режим прогулок: после сигнала — прогулка с секундомером
     var walkModeEnabled: Boolean
         get() = prefs.getBoolean("walk_mode_enabled", false)
