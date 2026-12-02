@@ -106,7 +106,7 @@
 
 ## Этап B. Экран статистики прогулок
 
-- [ ] **B.1 Логика периодов (`WalkLog.kt` + тест `WalkLogTest.kt`).**
+- [x] **B.1 Логика периодов (`WalkLog.kt` + тест `WalkLogTest.kt`).**
   - Добавить:
     ```kotlin
     enum class WalkPeriod { DAY, WEEK, MONTH, YEAR }
@@ -130,7 +130,7 @@
   - Тесты: неделя с понедельника и с воскресенья для одной даты; месяц (февраль високосного года — 29 дней); год; `shiftPeriod` назад/вперёд для каждого вида; `dailyTotals` с днём без прогулок (0); прогулка через полночь относится к дню начала.
   - **Проверка:** `EXIT=0`.
 
-- [ ] **B.2 Экран истории вместо шторки (`MainActivity.kt`).**
+- [x] **B.2 Экран истории вместо шторки (`MainActivity.kt`).**
   - `showWalkHistory` теперь открывает экран, как `showSettings`: в `TopAppBar` — заголовок `strings.walkHistoryTitle`, стрелка назад (`showWalkHistory = false`), в `actions` значков нет. Тело `Scaffold` при `showWalkHistory` — новая функция `WalkStatsScreen(settings, onChanged = { walksRefresh++ }, modifier = Modifier.padding(innerPadding))`.
   - Системная кнопка «Назад» (`BackHandler`, смотри как сделано для `showSettings`) закрывает экран истории.
   - Если `showSettings` и `showWalkHistory` одновременно невозможны — открытие одного закрывает другое.
@@ -138,7 +138,7 @@
   - Старую `WalkHistorySheet` удалить, её удаление прогулки долгим нажатием (с подтверждением) перенести в новый экран.
   - **Проверка:** `EXIT=0`.
 
-- [ ] **B.3 Содержимое `WalkStatsScreen`.**
+- [x] **B.3 Содержимое `WalkStatsScreen`.**
   - Состояние: `period` (по умолчанию `DAY`), `anchor: LocalDate` (по умолчанию сегодня), список прогулок `settings.loadWalks()` (перечитывать после удаления).
   - Сверху ряд из 4 переключателей периода (`SingleChoiceSegmentedButtonRow` или `FilterChip` — что уже есть в зависимостях; проверь, есть ли `SegmentedButton` в текущей версии material3, иначе `FilterChip`).
   - Под ним строка: `IconButton` «‹» (`Icons.AutoMirrored.Filled.KeyboardArrowLeft`, `contentDescription = strings.previousPeriod`) — подпись периода — `IconButton` «›» (`KeyboardArrowRight`, `strings.nextPeriod`). Кнопка «›» неактивна, если следующий период начинается позже сегодняшнего дня.

@@ -126,7 +126,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import java.time.Instant
+import java.time.temporal.WeekFields
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -784,10 +790,11 @@ fun LoopTimerScreen(
         }
     }
 
-    BackHandler(enabled = showSettings) {
+    BackHandler(enabled = showSettings || showWalkHistory) {
         showSoundSheet = false
         showWalkSoundSheet = false
         showSettings = false
+        showWalkHistory = false
     }
 
     Scaffold(
@@ -795,21 +802,28 @@ fun LoopTimerScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (showSettings) strings.settingsTitle else "LoopTimer",
+                        when {
+                            showWalkHistory -> strings.walkHistoryTitle
+                            showSettings -> strings.settingsTitle
+                            else -> "LoopTimer"
+                        },
                         fontWeight = FontWeight.SemiBold
                     )
                 },
                 navigationIcon = {
-                    if (showSettings) {
-                        IconButton(onClick = { showSettings = false }) {
+                    if (showSettings || showWalkHistory) {
+                        IconButton(onClick = {
+                            showSettings = false
+                            showWalkHistory = false
+                        }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
                         }
                     }
                 },
                 actions = {
-                    if (!showSettings) {
+                    if (!showSettings && !showWalkHistory) {
                         // История прогулок — всегда в шапке; пусто, если прогулок не было
-                        IconButton(onClick = { showWalkHistory = true }) {
+                        IconButton(onClick = { showSettings = false; showWalkHistory = true }) {
                             Icon(Icons.Default.BarChart, contentDescription = strings.walkHistoryTitle)
                         }
                         IconButton(onClick = { showSettings = true }) {
@@ -820,7 +834,13 @@ fun LoopTimerScreen(
             )
         }
     ) { innerPadding ->
-        if (showSettings) {
+        if (showWalkHistory) {
+            WalkStatsScreen(
+                settings = settings,
+                onChanged = { walksRefresh++ },
+                modifier = Modifier.padding(innerPadding)
+            )
+        } else if (showSettings) {
             val appearanceSettings: @Composable () -> Unit = {
                 SettingsSectionLabel(strings.appearanceSection)
                 SettingsChoice(
@@ -1246,10 +1266,6 @@ fun LoopTimerScreen(
         )
     }
 
-    if (showWalkHistory) {
-        WalkHistorySheet(settings, onDismiss = { showWalkHistory = false }, onChanged = { walksRefresh++ })
-    }
-
     if (showSoundSheet) {
         SoundBrowserSheet(
             settings = settings,
@@ -1294,7 +1310,7 @@ fun LoopTimerScreen(
 
     // Круг закончился, а основной экран закрыт настройками, меню мелодий или пасхалкой —
     // показываем окно поверх всего. Оно стоит последним, чтобы быть сверху.
-    if (isWaitingForConfirmation && (showSettings || showSoundSheet || showWalkSoundSheet || showDeveloperPlanet)) {
+    if (isWaitingForConfirmation && (showSettings || showWalkHistory || showSoundSheet || showWalkSoundSheet || showDeveloperPlanet)) {
         AppDialog(
             icon = Icons.Default.Notifications,
             title = "${strings.lapPrefix}${timerState.lapCount}",
@@ -1330,62 +1346,148 @@ fun LoopTimerScreen(
     }
 }
 
-// История прогулок по суткам. Долгое нажатие на прогулку — удалить (с подтверждением).
+// Экран истории прогулок: итоги за день, неделю, месяц и год. Удаление — долгим нажатием на прогулку дня.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun WalkHistorySheet(settings: SettingsManager, onDismiss: () -> Unit, onChanged: () -> Unit) {
+private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, modifier: Modifier = Modifier) {
     val strings = LocalAppStrings.current
     val zone = ZoneId.systemDefault()
     val locale = Locale(settings.language.code)
+    val firstDow = WeekFields.of(Locale.getDefault()).firstDayOfWeek // по настройкам телефона
+    val today = LocalDate.now()
+    var period by rememberSaveable { mutableStateOf(WalkPeriod.DAY) }
+    var anchorEpochDay by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    val anchor = LocalDate.ofEpochDay(anchorEpochDay)
     var walks by remember { mutableStateOf(settings.loadWalks()) }
     var toDelete by remember { mutableStateOf<Walk?>(null) }
-    val groups = groupByDay(walks, zone)
-    val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-    val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
+    val (from, to) = periodRange(period, anchor, firstDow)
+    val inPeriod = walksIn(from, to, walks, zone)
+    val nextDisabled = periodRange(period, shiftPeriod(period, anchor, 1), firstDow).first.isAfter(today)
+
+    val mediumDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+    val periodLabel = when (period) {
+        WalkPeriod.DAY -> anchor.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale))
+        WalkPeriod.WEEK -> "${from.format(mediumDate)} – ${to.format(mediumDate)}"
+        WalkPeriod.MONTH -> anchor.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
+        WalkPeriod.YEAR -> anchor.year.toString()
+    }
+    val periodNames = listOf(strings.periodDay, strings.periodWeek, strings.periodMonth, strings.periodYear)
+    val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+    val dayFormat = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
+    val monthFormat = DateTimeFormatter.ofPattern("LLLL", locale)
+
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            WalkPeriod.entries.forEachIndexed { i, p ->
+                SegmentedButton(
+                    selected = period == p,
+                    onClick = { period = p },
+                    shape = SegmentedButtonDefaults.itemShape(index = i, count = WalkPeriod.entries.size)
+                ) { Text(periodNames[i], maxLines = 1) }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { anchorEpochDay = shiftPeriod(period, anchor, -1).toEpochDay() }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = strings.previousPeriod)
+            }
+            Text(
+                text = periodLabel,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium
+            )
+            IconButton(
+                onClick = { anchorEpochDay = shiftPeriod(period, anchor, 1).toEpochDay() },
+                enabled = !nextDisabled
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = strings.nextPeriod)
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             Text(
-                text = strings.walkHistoryTitle,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                "${strings.walkStatsTotal}: ${formatDuration(inPeriod.sumOf { it.durationMs })}",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            if (groups.isEmpty()) {
-                Text(
-                    text = strings.walkHistoryEmpty,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    groups.forEach { (day, list) ->
-                        item {
+            Text(
+                "${strings.walkStatsCount}: ${inPeriod.size}",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        HorizontalDivider()
+
+        if (inPeriod.isEmpty()) {
+            Text(
+                text = strings.walkHistoryEmpty,
+                modifier = Modifier.padding(top = 16.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                when (period) {
+                    WalkPeriod.DAY -> items(inPeriod.sortedBy { it.startEpochMs }) { w ->
+                        val a = Instant.ofEpochMilli(w.startEpochMs).atZone(zone).format(timeFormat)
+                        val b = Instant.ofEpochMilli(w.endEpochMs).atZone(zone).format(timeFormat)
+                        Text(
+                            text = "$a – $b, ${formatDuration(w.durationMs)}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(onClick = {}, onLongClick = { toDelete = w })
+                                .padding(vertical = 12.dp)
+                        )
+                    }
+                    WalkPeriod.WEEK, WalkPeriod.MONTH -> items(dailyTotals(from, to, walks, zone)) { (day, ms) ->
+                        val isToday = day == today
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    period = WalkPeriod.DAY
+                                    anchorEpochDay = day.toEpochDay()
+                                }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                text = "${day.format(dayFormat)} — ${formatDuration(list.sumOf { it.durationMs })}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                                day.format(dayFormat),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal
+                            )
+                            Text(
+                                if (ms > 0L) formatDuration(ms) else "—",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        items(list) { w ->
-                            val from = Instant.ofEpochMilli(w.startEpochMs).atZone(zone).format(timeFormat)
-                            val to = Instant.ofEpochMilli(w.endEpochMs).atZone(zone).format(timeFormat)
+                    }
+                    WalkPeriod.YEAR -> items(monthlyTotals(anchor.year, walks, zone)) { (month, ms) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    period = WalkPeriod.MONTH
+                                    anchorEpochDay = month.atDay(1).toEpochDay()
+                                }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(month.format(monthFormat), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "$from–$to · ${formatDuration(w.durationMs)}",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(onClick = {}, onLongClick = { toDelete = w })
-                                    .padding(vertical = 10.dp)
+                                if (ms > 0L) formatDuration(ms) else "—",
+                                style = MaterialTheme.typography.bodyLarge
                             )
                         }
                     }

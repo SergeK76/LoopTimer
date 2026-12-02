@@ -1,8 +1,11 @@
 package io.github.sergek76.looptimer
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 // Журнал прогулок без Android — чтобы его проверяли автотесты.
 
@@ -38,3 +41,47 @@ internal fun groupByDay(walks: List<Walk>, zone: ZoneId): List<Pair<LocalDate, L
 
 internal fun walksOn(day: LocalDate, walks: List<Walk>, zone: ZoneId): List<Walk> =
     walks.filter { walkDay(it, zone) == day }
+
+enum class WalkPeriod { DAY, WEEK, MONTH, YEAR }
+
+/** Первый и последний день периода, содержащего anchor. */
+internal fun periodRange(p: WalkPeriod, anchor: LocalDate, firstDayOfWeek: DayOfWeek): Pair<LocalDate, LocalDate> =
+    when (p) {
+        WalkPeriod.DAY -> anchor to anchor
+        WalkPeriod.WEEK -> {
+            val start = anchor.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+            start to start.plusDays(6)
+        }
+        WalkPeriod.MONTH -> anchor.withDayOfMonth(1) to anchor.with(TemporalAdjusters.lastDayOfMonth())
+        WalkPeriod.YEAR -> anchor.withDayOfYear(1) to anchor.with(TemporalAdjusters.lastDayOfYear())
+    }
+
+/** Сдвиг anchor на delta периодов (±1). */
+internal fun shiftPeriod(p: WalkPeriod, anchor: LocalDate, delta: Int): LocalDate = when (p) {
+    WalkPeriod.DAY -> anchor.plusDays(delta.toLong())
+    WalkPeriod.WEEK -> anchor.plusWeeks(delta.toLong())
+    WalkPeriod.MONTH -> anchor.plusMonths(delta.toLong())
+    WalkPeriod.YEAR -> anchor.plusYears(delta.toLong())
+}
+
+/** Прогулки, чей день (walkDay) в [from, to]. */
+internal fun walksIn(from: LocalDate, to: LocalDate, walks: List<Walk>, zone: ZoneId): List<Walk> =
+    walks.filter { val d = walkDay(it, zone); !d.isBefore(from) && !d.isAfter(to) }
+
+/** Итог по каждому дню диапазона (все дни, нули тоже), по порядку. */
+internal fun dailyTotals(from: LocalDate, to: LocalDate, walks: List<Walk>, zone: ZoneId): List<Pair<LocalDate, Long>> {
+    val byDay = walks.groupBy { walkDay(it, zone) }.mapValues { (_, l) -> l.sumOf { it.durationMs } }
+    val out = ArrayList<Pair<LocalDate, Long>>()
+    var d = from
+    while (!d.isAfter(to)) {
+        out.add(d to (byDay[d] ?: 0L))
+        d = d.plusDays(1)
+    }
+    return out
+}
+
+/** Итог по месяцам года (12 пунктов). */
+internal fun monthlyTotals(year: Int, walks: List<Walk>, zone: ZoneId): List<Pair<YearMonth, Long>> {
+    val byMonth = walks.groupBy { YearMonth.from(walkDay(it, zone)) }.mapValues { (_, l) -> l.sumOf { it.durationMs } }
+    return (1..12).map { m -> YearMonth.of(year, m).let { it to (byMonth[it] ?: 0L) } }
+}

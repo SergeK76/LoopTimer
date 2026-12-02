@@ -3,7 +3,9 @@ package io.github.sergek76.looptimer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -64,5 +66,56 @@ class WalkLogTest {
     @Test
     fun duration_neverNegative() {
         assertEquals(0L, Walk(10L, 5L).durationMs)
+    }
+
+    @Test
+    fun periodRange_weekMondayAndSunday() {
+        val d = LocalDate.of(2026, 12, 2) // среда
+        assertEquals(LocalDate.of(2026, 11, 30) to LocalDate.of(2026, 12, 6), periodRange(WalkPeriod.WEEK, d, DayOfWeek.MONDAY))
+        assertEquals(LocalDate.of(2026, 11, 29) to LocalDate.of(2026, 12, 5), periodRange(WalkPeriod.WEEK, d, DayOfWeek.SUNDAY))
+    }
+
+    @Test
+    fun periodRange_dayMonthYear() {
+        val d = LocalDate.of(2028, 2, 10)
+        assertEquals(d to d, periodRange(WalkPeriod.DAY, d, DayOfWeek.MONDAY))
+        val (from, to) = periodRange(WalkPeriod.MONTH, d, DayOfWeek.MONDAY)
+        assertEquals(LocalDate.of(2028, 2, 1), from)
+        assertEquals(LocalDate.of(2028, 2, 29), to)
+        assertEquals(LocalDate.of(2028, 1, 1) to LocalDate.of(2028, 12, 31), periodRange(WalkPeriod.YEAR, d, DayOfWeek.MONDAY))
+    }
+
+    @Test
+    fun shiftPeriod_backAndForward() {
+        val d = LocalDate.of(2026, 3, 31)
+        assertEquals(LocalDate.of(2026, 3, 30), shiftPeriod(WalkPeriod.DAY, d, -1))
+        assertEquals(LocalDate.of(2026, 4, 7), shiftPeriod(WalkPeriod.WEEK, d, 1))
+        assertEquals(LocalDate.of(2026, 2, 28), shiftPeriod(WalkPeriod.MONTH, d, -1))
+        assertEquals(LocalDate.of(2025, 3, 31), shiftPeriod(WalkPeriod.YEAR, d, -1))
+        assertEquals(LocalDate.of(2027, 3, 31), shiftPeriod(WalkPeriod.YEAR, d, 1))
+    }
+
+    @Test
+    fun dailyTotals_includesEmptyDays() {
+        val a = walk(2026, 12, 1, 10, 0, 10, 30)
+        val totals = dailyTotals(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 2), listOf(a), zone)
+        assertEquals(listOf(0L, 30 * 60_000L, 0L), totals.map { it.second })
+    }
+
+    @Test
+    fun dailyTotals_midnightWalkCountsOnStartDay() {
+        val w = Walk(at(2026, 12, 1, 23, 50), at(2026, 12, 2, 0, 20))
+        val totals = dailyTotals(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), listOf(w), zone)
+        assertEquals(listOf(30 * 60_000L, 0L), totals.map { it.second })
+        assertEquals(listOf(w), walksIn(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1), listOf(w), zone))
+    }
+
+    @Test
+    fun monthlyTotals_twelveMonths() {
+        val a = walk(2026, 3, 5, 10, 0, 10, 10)
+        val totals = monthlyTotals(2026, listOf(a), zone)
+        assertEquals(12, totals.size)
+        assertEquals(10 * 60_000L, totals.first { it.first == YearMonth.of(2026, 3) }.second)
+        assertEquals(0L, totals.first { it.first == YearMonth.of(2026, 4) }.second)
     }
 }
