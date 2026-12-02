@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Значок в шапке Android: та же картинка, что у иконки приложения (секундомер с «42»),
-     только одним цветом. Шапка берёт лишь прозрачность, поэтому «дорожка» кольца — полупрозрачная,
-     дуга прогресса и цифры — сплошные. Координаты как у иконки (108×108), обрезано по рисунку. -->
+     только одним цветом и без полутонов: кнопка, дуга прогресса (без дорожки кольца) и цифры.
+     Координаты как у иконки (108×108), обрезано по рисунку. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -16,13 +16,6 @@
         <path
             android:pathData="M48 19h12l2 7H46z"
             android:fillColor="#FFFFFF" />
-
-        <!-- дорожка кольца -->
-        <path
-            android:pathData="M26,56 A28,28 0,1 0,82,56 A28,28 0,1 0,26,56 Z"
-            android:strokeColor="#FFFFFF"
-            android:strokeAlpha="0.4"
-            android:strokeWidth="6" />
 
         <!-- дуга прогресса -->
         <path
