@@ -31,7 +31,8 @@ data class Flyby(
     val duration: Float,
     val from: Offset,
     val to: Offset,
-    val bend: Float
+    val bend: Float,
+    val upsideDown: Boolean = false // машина: колёсами вверх или вниз — случайно, как и путь
 )
 
 const val ROADSTER_AFTER_SECONDS = 120f
@@ -59,7 +60,7 @@ fun randomFlyby(kind: VisitorKind, now: Float, random: Random = Random): Flyby {
     // чаще умеренный; сторона изгиба случайная
     val strength = random.nextFloat().let { it * it } * 0.6f
     val bend = if (random.nextBoolean()) strength else -strength
-    return Flyby(kind, now, duration, from, to, bend = bend)
+    return Flyby(kind, now, duration, from, to, bend = bend, upsideDown = random.nextBoolean())
 }
 
 private fun Flyby.point(progress: Float, size: Size): Offset {
@@ -82,13 +83,16 @@ fun DrawScope.drawFlyby(flyby: Flyby, now: Float, scale: Float = 1f) {
         VisitorKind.SATELLITE -> rotate(p * 180f, pos) { drawSatellite(pos, 1.3.dp.toPx() * scale) }
         VisitorKind.ASTRONAUT -> rotate(p * 540f, pos) { drawAstronaut(pos, 1.5.dp.toPx() * scale) }
         VisitorKind.ROADSTER -> {
-            // корпус — по направлению полёта (касательная к дуге), колёсами всегда «вниз» к траектории
+            // корпус — по направлению полёта, носом вперёд; колёсами вверх или вниз — случайно на каждый пролёт
             val ahead = flyby.point(p + 0.003f, size) - flyby.point(p - 0.003f, size)
             val heading = Math.toDegrees(atan2(ahead.y, ahead.x).toDouble()).toFloat()
-            val movingLeft = ahead.x < 0f
+            // сторона выбирается один раз на весь пролёт: на изгибе пути машина не переворачивается
+            val movingLeft = flyby.to.x < flyby.from.x
             val tilt = (if (movingLeft) heading - 180f else heading) + sin(p * PI.toFloat() * 2f) * 6f
             rotate(tilt, pos) {
-                scale(if (movingLeft) -1f else 1f, 1f, pivot = pos) { drawRoadster(pos, 1.2.dp.toPx() * scale) }
+                scale(if (movingLeft) -1f else 1f, if (flyby.upsideDown) -1f else 1f, pivot = pos) {
+                    drawRoadster(pos, 1.2.dp.toPx() * scale)
+                }
             }
         }
     }

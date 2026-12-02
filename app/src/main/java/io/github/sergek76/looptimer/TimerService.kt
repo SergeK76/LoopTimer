@@ -96,6 +96,14 @@ class TimerService : Service() {
         super.onCreate()
         settings = SettingsManager(this)
         createNotificationChannel()
+        // Окно конца круга — только когда приложение не на экране: открыли приложение — убираем,
+        // свернули, пока круг ждёт подтверждения, — показываем снова
+        serviceScope.launch {
+            uiVisible.collect { visible ->
+                if (!isWaitingOk || !settings.wakeOnAlert) return@collect
+                if (visible) cancelLapEndNotification() else postLapEndNotification()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -521,6 +529,7 @@ class TimerService : Service() {
 
         if (settings.wakeOnAlert) {
             wakeScreenBriefly()
+            if (!uiVisible.value) postLapEndNotification() // приложение на экране — там свои кнопки
         }
 
         startSignalSound()
@@ -774,6 +783,7 @@ class TimerService : Service() {
     private fun stopAlerts() {
         stopEffects()
         stopSound()
+        cancelLapEndNotification()
     }
 
     /** Вибрация и вспышка. Звук не трогает. */
@@ -921,7 +931,51 @@ class TimerService : Service() {
             )
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
+            // Конец круга при «Будить телефон»: важный канал — всплывает поверх приложений,
+            // на заблокированном экране открывает окно таймера. Сам молчит: звучат только сигналы.
+            val lapChannel = NotificationChannel(
+                LAP_CHANNEL_ID,
+                settings.getStrings().lapAlertChannel,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            nm.createNotificationChannel(lapChannel)
         }
+    }
+
+    /** Окно конца круга: на блокировке — экран таймера поверх неё, иначе — всплывающее уведомление с кнопкой. */
+    private fun postLapEndNotification() {
+        val strings = settings.getStrings()
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val fullScreen = PendingIntent.getActivity(
+            this, 2, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val confirmLabel = if (settings.walkModeEnabled) strings.startWalkButton else strings.okButton
+        val n = NotificationCompat.Builder(this, LAP_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_timer)
+            .setContentTitle("${strings.lapPrefix}$currentLap")
+            .setContentText(strings.lapEndedStatus)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // setSilent не ставим: он прячет уведомление в «тихую» группу, и оно не всплывает.
+            // Тишину даёт сам канал (без звука и вибрации).
+            .setOnlyAlertOnce(true)
+            .setContentIntent(fullScreen)
+            .setFullScreenIntent(fullScreen, true)
+            .addAction(R.drawable.ic_notification_ok, confirmLabel, notificationAction(ACTION_OK))
+            .setOngoing(true)
+            .build()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(LAP_NOTIFICATION_ID, n)
+    }
+
+    private fun cancelLapEndNotification() {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(LAP_NOTIFICATION_ID)
     }
 
     private fun buildNotification(remainingMs: Long): Notification {
@@ -1022,6 +1076,8 @@ class TimerService : Service() {
         const val EXTRA_INTERVAL_MS = "io.github.sergek76.looptimer.extra.INTERVAL_MS"
 
         const val CHANNEL_ID = "looptimer_channel"
+        const val LAP_CHANNEL_ID = "looptimer_lap_end"
+        const val LAP_NOTIFICATION_ID = 1003
         const val NOTIFICATION_ID = 1001
         const val WALK_PLAYER_NOTIFICATION_ID = 1002
 

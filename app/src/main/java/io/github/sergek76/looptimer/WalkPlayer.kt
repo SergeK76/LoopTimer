@@ -1,6 +1,8 @@
 package io.github.sergek76.looptimer
 
 import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -61,6 +63,30 @@ class WalkPlayer(
 
     val session: MediaSession = MediaSession.Builder(context, player)
         .setId("looptimer_walk")
+        .setCallback(object : MediaSession.Callback {
+            // Наушники: «следующий / предыдущий» перехватываем, остальное Media3 обрабатывает сам
+            override fun onMediaButtonEvent(
+                session: MediaSession,
+                controllerInfo: MediaSession.ControllerInfo,
+                intent: Intent
+            ): Boolean {
+                @Suppress("DEPRECATION")
+                val ev = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                // Наушники: «следующий / предыдущий» = перемотка ±15 с, как в плеерах аудиокниг
+                // (решение Серджио). Файлы листаются с экрана и из шторки — их это не касается.
+                if (ev != null) {
+                    val forward = ev.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || ev.keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD
+                    val back = ev.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || ev.keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD
+                    if (forward || back) {
+                        if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
+                            if (forward) player.seekForward() else player.seekBack()
+                        }
+                        return true // обработали сами, Media3 файл не переключает
+                    }
+                }
+                return false
+            }
+        })
         .build()
 
     private var errorStreak = 0

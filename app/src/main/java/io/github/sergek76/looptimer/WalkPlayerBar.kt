@@ -8,18 +8,20 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 
 private val PLAYER_BUTTON_WIDTH = 56.dp   // одинаковый шаг кнопок в портрете и горизонтали
 private val PLAYER_HEIGHT = 64.dp         // высота как у кнопок «Завершить» и «Стоп»
@@ -28,22 +30,42 @@ private fun sendWalk(context: Context, action: String) {
     context.startService(Intent(context, TimerService::class.java).setAction(action))
 }
 
+/** Перемотка на 15 с: круговая стрелка с цифрой «15»; вперёд — та же стрелка, отражённая. */
+@Composable
+private fun Seek15Icon(forward: Boolean, label: String, tint: Color) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            Icons.Default.Replay,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(30.dp).graphicsLayer { scaleX = if (forward) -1f else 1f }
+        )
+        Text("15", color = tint, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
+    }
+}
+
 @Composable
 private fun PlayerButtons(ui: WalkPlayerUi, strings: AppStrings) {
     val context = LocalContext.current
+    val tint = MaterialTheme.colorScheme.onSurface
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val items: List<Triple<ImageVector, String, String>> = listOf(
-            Triple(Icons.Default.SkipPrevious, strings.playerPrevious, TimerService.ACTION_WALK_PREV),
-            // иконок «15» в material-icons-extended нет (есть 5/10/30) — без цифры, «15» есть в подписи для озвучки
-            Triple(Icons.Default.Replay, strings.playerBack15, TimerService.ACTION_WALK_BACK),
-            Triple(if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, strings.playerPlayPause, TimerService.ACTION_WALK_TOGGLE),
-            Triple(Icons.AutoMirrored.Filled.Forward, strings.playerForward15, TimerService.ACTION_WALK_FORWARD),
-            Triple(Icons.Default.SkipNext, strings.playerNext, TimerService.ACTION_WALK_NEXT)
+        // иконок «15» в material-icons-extended нет (есть 5/10/30) — рисуем стрелку и цифру сами
+        val items: List<Pair<String, @Composable () -> Unit>> = listOf(
+            TimerService.ACTION_WALK_PREV to { Icon(Icons.Default.SkipPrevious, strings.playerPrevious, tint = tint) },
+            TimerService.ACTION_WALK_BACK to { Seek15Icon(forward = false, label = strings.playerBack15, tint = tint) },
+            TimerService.ACTION_WALK_TOGGLE to {
+                Icon(
+                    if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    strings.playerPlayPause,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            TimerService.ACTION_WALK_FORWARD to { Seek15Icon(forward = true, label = strings.playerForward15, tint = tint) },
+            TimerService.ACTION_WALK_NEXT to { Icon(Icons.Default.SkipNext, strings.playerNext, tint = tint) }
         )
-        items.forEach { (icon, label, action) ->
+        items.forEach { (action, icon) ->
             IconButton(onClick = { sendWalk(context, action) }, modifier = Modifier.width(PLAYER_BUTTON_WIDTH)) {
-                Icon(icon, contentDescription = label, tint = if (action == TimerService.ACTION_WALK_TOGGLE)
-                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                icon()
             }
         }
     }

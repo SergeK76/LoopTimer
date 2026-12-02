@@ -122,3 +122,11 @@ internal fun resolveWeekStart(choice: String, systemCode: String?, fallback: Day
         "sun" -> DayOfWeek.SUNDAY
         else -> dayOfWeekFromCode(systemCode) ?: fallback
     }
+
+/** Длительность прогулки словами: «27 мин», «1 ч 05 мин». Округление до минуты, секунд нет. */
+internal fun walkDurationText(ms: Long, unitHour: String, unitMinute: String): String {
+    val totalMin = (ms.coerceAtLeast(0L) + 30_000L) / 60_000L
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return if (h == 0L) "$m $unitMinute" else "$h $unitHour ${m.toString().padStart(2, '0')} $unitMinute"
+}

@@ -150,4 +150,21 @@ class WalkLogTest {
         assertEquals(DayOfWeek.SUNDAY, resolveWeekStart("system", "", DayOfWeek.SUNDAY))
         assertEquals(DayOfWeek.MONDAY, resolveWeekStart("system", null, DayOfWeek.MONDAY))
     }
+
+    @Test
+    fun walkDurationText_minutesOnly() {
+        assertEquals("27 мин", walkDurationText(27 * 60_000L + 10_000L, "ч", "мин"))
+    }
+
+    @Test
+    fun walkDurationText_roundsToNearestMinute() {
+        assertEquals("28 мин", walkDurationText(27 * 60_000L + 30_000L, "ч", "мин"))
+        assertEquals("0 мин", walkDurationText(20_000L, "ч", "мин"))
+    }
+
+    @Test
+    fun walkDurationText_hoursWithPaddedMinutes() {
+        assertEquals("1 ч 05 мин", walkDurationText(65 * 60_000L, "ч", "мин"))
+        assertEquals("2 ч 00 мин", walkDurationText(120 * 60_000L, "ч", "мин"))
+    }
 }

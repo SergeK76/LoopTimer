@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -578,7 +580,7 @@ fun LoopTimerScreen(
                         if (timerState.isWalking) {
                             // на прогулке — классический вид: секундомер вверх, без орбиты
                             Text(
-                                text = "${strings.walkNumberPrefix}$todayCount", // номер текущей прогулки за сегодня
+                                text = strings.walkLabel, // без номера — номер только в уведомлении
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -608,7 +610,8 @@ fun LoopTimerScreen(
                                     MaterialTheme.colorScheme.error
                                 else
                                     MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
@@ -619,11 +622,9 @@ fun LoopTimerScreen(
                             )
                         }
                     }
-                    // время прогулки входит в общее и во время неё не стоит на месте
-                    val elapsed = formatDuration(timerState.totalElapsedMillis + walkMs)
                     val walksTodayText = "${strings.walksToday}: $todayCount · ${formatDuration(todayMs)}"
                     // на прогулке и в горизонтали — один блок, как в вертикали
-                    if (wide && !timerState.isWalking) {
+                    if (wide && !timerState.isWalking && walkModeEnabled) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -633,40 +634,18 @@ fun LoopTimerScreen(
                                 modifier = Modifier.width(orbitDiameter),
                                 contentAlignment = Alignment.Center
                             ) { countdown() }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = strings.totalElapsed,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = elapsed,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center
-                                )
-                                if (walkModeEnabled) {
-                                    Text(
-                                        text = walksTodayText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
+                            Text(
+                                text = walksTodayText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     } else {
                         countdown()
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "${strings.totalElapsed}: $elapsed",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         if (walkModeEnabled) {
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = walksTodayText,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -686,6 +665,7 @@ fun LoopTimerScreen(
                             range = 0..23,
                             textColor = MaterialTheme.colorScheme.onSurface.toArgb(),
                             pickerHeight = pickerHeight,
+                            nearRowsPush = if (wide) 10.dp else 0.dp,
                             onValueChange = { newVal ->
                                 hours = newVal
                                 settings.hours = newVal
@@ -698,6 +678,7 @@ fun LoopTimerScreen(
                             range = 0..59,
                             textColor = MaterialTheme.colorScheme.onSurface.toArgb(),
                             pickerHeight = pickerHeight,
+                            nearRowsPush = if (wide) 10.dp else 0.dp,
                             onValueChange = { newVal ->
                                 minutes = newVal
                                 settings.minutes = newVal
@@ -710,6 +691,7 @@ fun LoopTimerScreen(
                             range = 0..59,
                             textColor = MaterialTheme.colorScheme.onSurface.toArgb(),
                             pickerHeight = pickerHeight,
+                            nearRowsPush = if (wide) 10.dp else 0.dp,
                             onValueChange = { newVal ->
                                 seconds = newVal
                                 settings.seconds = newVal
@@ -1112,6 +1094,44 @@ fun LoopTimerScreen(
                     }
                 )
 
+                // Android 14+: окно поверх блокировки требует отдельного разрешения, его могут выключить
+                if (wakeOnAlert && Build.VERSION.SDK_INT >= 34) {
+                    val ctx = LocalContext.current
+                    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+                    var fsiAllowed by remember { mutableStateOf(true) }
+                    DisposableEffect(lifecycleOwner) {
+                        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                        fsiAllowed = nm.canUseFullScreenIntent()
+                        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) fsiAllowed = nm.canUseFullScreenIntent()
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    }
+                    if (!fsiAllowed) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                strings.fullScreenPermissionWarning,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                try {
+                                    ctx.startActivity(
+                                        Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                                            .setData(Uri.parse("package:${ctx.packageName}"))
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            }) { Text(strings.fullScreenPermissionButton) }
+                        }
+                    }
+                }
+
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
                 ListItem(
@@ -1202,47 +1222,53 @@ fun LoopTimerScreen(
                     // Барабан по высоте свободного места: минус отступ под шапку, поля карточки и подписи
                     // Карточка с барабаном той же высоты, что правая группа (пресеты, история, «Старт»):
                     // меряем обе и подгоняем высоту барабана.
+                    // Левая карточка одной высоты во всех состояниях (барабан, отсчёт, сигнал, прогулка):
+                    // как у отсчёта — круг (диаметр + 20 dp) и поля карточки 12 dp сверху и снизу.
+                    val wideCardHeight = orbitDiameter + 20.dp + 24.dp
+                    // Барабан занимает всё, что в карточке осталось после подписей: меряем «обвязку» один раз
                     val layoutDensity = LocalDensity.current
-                    var rightGroupPx by remember { mutableIntStateOf(0) }
                     var cardChromePx by remember { mutableIntStateOf(0) }
-                    val widePickerHeight = if (rightGroupPx > 0 && cardChromePx > 0) {
-                        with(layoutDensity) { (rightGroupPx - cardChromePx).toDp() }.coerceIn(120.dp, 320.dp)
+                    val widePickerHeight = if (cardChromePx > 0) {
+                        (wideCardHeight - with(layoutDensity) { cardChromePx.toDp() }).coerceIn(96.dp, 320.dp)
                     } else {
                         140.dp
                     }
                     Column(modifier = Modifier.fillMaxSize()) {
+                    // Карточка сразу под шапкой (без отступа сверху), снизу — свободное место.
+                    // Прокрутка — на случай, если справа (пресеты и «Старт») не влезает по высоте.
                     Box(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = viewportHeight)
-                            .padding(bottom = headerHeight),
-                        contentAlignment = Alignment.Center
-                    ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         Box(
-                            modifier = Modifier.weight(1f).onSizeChanged {
-                                if (!timerState.isRunning) {
+                            modifier = Modifier.weight(1f).height(wideCardHeight)
+                        ) {
+                            // «обвязка» карточки с барабаном: всё, кроме самого барабана
+                            Box(modifier = Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true).onSizeChanged {
+                                if (!timerState.isRunning && cardChromePx == 0) {
                                     cardChromePx = it.height - with(layoutDensity) { widePickerHeight.roundToPx() }
                                 }
+                            }) {
+                                if (!timerState.isRunning && cardChromePx == 0) {
+                                    // первый замер: карточка по содержимому, сразу после — по общей высоте
+                                    timerCard(orbitDiameter, true, digitSize, widePickerHeight, false)
+                                }
                             }
-                        ) {
-                            timerCard(orbitDiameter, true, digitSize, widePickerHeight, false)
+                            if (timerState.isRunning || cardChromePx > 0) {
+                                timerCard(orbitDiameter, true, digitSize, widePickerHeight, true)
+                            }
                         }
                         Box(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = wideCardHeight),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(
-                                modifier = (if (expanded) Modifier.widthIn(max = 240.dp).fillMaxWidth()
-                                    else Modifier.fillMaxWidth())
-                                    .onSizeChanged { if (!timerState.isRunning) rightGroupPx = it.height },
+                                modifier = if (expanded) Modifier.widthIn(max = 240.dp).fillMaxWidth()
+                                    else Modifier.fillMaxWidth(),
                                 // тот же шаг 12 dp, что между пресетами и «Недавними»
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
@@ -1252,10 +1278,11 @@ fun LoopTimerScreen(
                         }
                     }
                     }
-                    }
                     playerUi?.let {
                         Spacer(Modifier.height(8.dp))
                         WalkPlayerBar(it, strings, wide = true)
+                        // небольшой отступ от нижнего края экрана
+                        Spacer(Modifier.height(8.dp))
                     }
                     }
                 } else {
@@ -1380,7 +1407,8 @@ fun LoopTimerScreen(
             onDismissClick = { showStopDialog = true },
             confirmLabel = if (walkModeEnabled) strings.startWalkButton else strings.okButton,
             confirmIcon = Icons.Default.Check,
-            onConfirm = ::confirmLap
+            onConfirm = ::confirmLap,
+            stackButtons = true
         ) {
             Text(strings.lapEndedStatus, style = MaterialTheme.typography.bodyLarge)
         }
@@ -1509,10 +1537,11 @@ private fun WalkStatsScreen(settings: SettingsManager, onChanged: () -> Unit, mo
             LazyColumn(modifier = Modifier.fillMaxWidth()) {
                 when (period) {
                     WalkPeriod.DAY -> items(inPeriod.sortedBy { it.startEpochMs }) { w ->
+                        // только начало и длительность словами: «10:15 · длительность 27 мин»
                         val a = Instant.ofEpochMilli(w.startEpochMs).atZone(zone).format(timeFormat)
-                        val b = Instant.ofEpochMilli(w.endEpochMs).atZone(zone).format(timeFormat)
+                        val d = walkDurationText(w.durationMs, strings.unitHour, strings.unitMinute)
                         Text(
-                            text = "$a – $b, ${formatDuration(w.durationMs)}",
+                            text = "$a · ${strings.walkDurationLabel} $d",
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2068,7 +2097,8 @@ fun Orbit3DCountdown(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 13.sp,
                 color = primaryColor,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -2625,6 +2655,7 @@ private fun AppDialog(
     confirmEnabled: Boolean = true,
     confirmIcon: ImageVector? = null,
     destructive: Boolean = false,
+    stackButtons: Boolean = false, // кнопки друг под другом во всю ширину — для длинных надписей
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
@@ -2651,21 +2682,11 @@ private fun AppDialog(
                     Text(title, style = MaterialTheme.typography.headlineSmall)
                 }
                 Column(modifier = Modifier.padding(horizontal = 8.dp), content = content)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (dismissLabel != null) {
-                        OutlinedButton(
-                            onClick = onDismissClick,
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) { Text(dismissLabel) }
-                    }
+                val confirmButton: @Composable (Modifier) -> Unit = { m ->
                     Button(
                         onClick = onConfirm,
                         enabled = confirmEnabled,
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = m.height(48.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = if (destructive) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
@@ -2676,7 +2697,34 @@ private fun AppDialog(
                             Icon(confirmIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Text(confirmLabel, fontWeight = FontWeight.Bold)
+                        Text(confirmLabel, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                val dismissButton: @Composable (Modifier) -> Unit = { m ->
+                    if (dismissLabel != null) {
+                        OutlinedButton(
+                            onClick = onDismissClick,
+                            modifier = m.height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text(dismissLabel, maxLines = 1) }
+                    }
+                }
+                if (stackButtons) {
+                    // главная кнопка сверху, «Стоп» под ней — обе во всю ширину, текст в одну строку
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        confirmButton(Modifier.fillMaxWidth())
+                        dismissButton(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        dismissButton(Modifier.weight(1f))
+                        confirmButton(Modifier.weight(1f))
                     }
                 }
             }
@@ -2767,6 +2815,7 @@ fun WheelPickerColumn(
     pickerWidth: Dp = 76.dp,
     pickerHeight: Dp = 140.dp,
     spreadFirstRow: Boolean = false, // ближние к центру ряды отодвинуть, дальние — придвинуть к ним
+    nearRowsPush: Dp = 0.dp, // в горизонтали: отодвинуть все ряды от центра (зазор центр—1-й ряд ≈ вдвое больше)
     onValueChange: (Int) -> Unit
 ) {
     // Шаг подбираем так, чтобы по высоте влезало ровно по три числа с каждой стороны от центра
@@ -2862,6 +2911,16 @@ fun WheelPickerColumn(
                                 }
                                 val side = if (item.offset + item.size / 2f < center) -1f else 1f
                                 translationY = side * push * density
+                            }
+                            if (!spreadFirstRow && nearRowsPush > 0.dp && item != null) {
+                                // плавно до 1-го ряда, дальше ряды сдвинуты так же; 3-й чуть поджат, чтобы не обрезался
+                                val k = when {
+                                    distance <= 1f -> distance
+                                    distance <= 2f -> 1f
+                                    else -> (1f - 0.5f * (distance - 2f)).coerceAtLeast(0.5f)
+                                }
+                                val side = if (item.offset + item.size / 2f < center) -1f else 1f
+                                translationY = side * k * nearRowsPush.toPx()
                             }
                             alpha = if (distance > 3.4f) 0f else (1f - 0.25f * distance).coerceIn(0.15f, 1f)
                         },
