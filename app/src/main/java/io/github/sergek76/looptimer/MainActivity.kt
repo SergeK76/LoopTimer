@@ -575,7 +575,7 @@ fun LoopTimerScreen(
                         if (timerState.isWalking) {
                             // на прогулке — классический вид: секундомер вверх, без орбиты
                             Text(
-                                text = strings.walkStatus,
+                                text = "${strings.walkNumberPrefix}$todayCount", // номер текущей прогулки за сегодня
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -619,7 +619,8 @@ fun LoopTimerScreen(
                     // время прогулки входит в общее и во время неё не стоит на месте
                     val elapsed = formatDuration(timerState.totalElapsedMillis + walkMs)
                     val walksTodayText = "${strings.walksToday}: $todayCount · ${formatDuration(todayMs)}"
-                    if (wide) {
+                    // на прогулке и в горизонтали — один блок, как в вертикали
+                    if (wide && !timerState.isWalking) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
