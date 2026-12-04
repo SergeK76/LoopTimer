@@ -741,6 +741,25 @@ fun LoopTimerScreen(
                 Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
 
+            // досрочная прогулка: та же кнопка, что после сигнала, но во время отсчёта
+            if (walkModeEnabled && !timerState.isWalking && !isWaitingForConfirmation) {
+                Button(
+                    onClick = {
+                        context.startService(
+                            Intent(context, TimerService::class.java).setAction(TimerService.ACTION_WALK_NOW)
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(28.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.startWalkButton, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+            }
+
             OutlinedButton(
                 onClick = { showStopDialog = true },
                 modifier = Modifier

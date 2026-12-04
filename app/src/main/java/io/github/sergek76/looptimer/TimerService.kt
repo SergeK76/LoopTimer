@@ -132,6 +132,7 @@ class TimerService : Service() {
                     stopSession()
                 }
             }
+            ACTION_WALK_NOW -> startWalkEarly()
             ACTION_WALK_END -> finishWalk(startNextLap = true)
             ACTION_WALK_TOGGLE -> walkPlayer?.togglePause()
             ACTION_WALK_BACK -> walkPlayer?.back15()
@@ -256,6 +257,21 @@ class TimerService : Service() {
         updateNotification(0L)
         persist()
         startWalkPersister()
+    }
+
+    /** Досрочная прогулка: обрываем текущий отсчёт круга (или паузу) и сразу начинаем прогулку. */
+    private fun startWalkEarly() {
+        if (!_state.value.isRunning || isWalking || isWaitingOk || !settings.walkModeEnabled) return
+        val now = SystemClock.elapsedRealtime()
+        tickerJob?.cancel()
+        cancelLapAlarm()
+        pausedAtElapsed?.let { accumulatedPausedMillis += (now - it).coerceAtLeast(0L) }
+        pausedAtElapsed = null
+        _state.value = _state.value.copy(isPaused = false, remainingMillis = 0L, totalElapsedMillis = activeElapsedAt(now))
+        // дальше — как после сигнала конца круга
+        isWaitingOk = true
+        waitingStartElapsed = now
+        startWalk()
     }
 
     // Пока идёт прогулка, раз в минуту обновляем сохранённую сессию: из неё берётся
@@ -1065,6 +1081,7 @@ class TimerService : Service() {
         const val ACTION_PAUSE = "io.github.sergek76.looptimer.action.PAUSE"
         const val ACTION_RESUME = "io.github.sergek76.looptimer.action.RESUME"
         const val ACTION_STOP = "io.github.sergek76.looptimer.action.STOP"
+        const val ACTION_WALK_NOW = "io.github.sergek76.looptimer.action.WALK_NOW"
         const val ACTION_WALK_END = "io.github.sergek76.looptimer.action.WALK_END"
         const val ACTION_WALK_TOGGLE = "io.github.sergek76.looptimer.action.WALK_TOGGLE"
         const val ACTION_WALK_BACK = "io.github.sergek76.looptimer.action.WALK_BACK"
