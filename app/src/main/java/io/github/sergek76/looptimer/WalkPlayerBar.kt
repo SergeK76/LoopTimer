@@ -10,7 +10,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import java.text.DecimalFormatSymbols
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,8 +32,54 @@ import androidx.compose.ui.graphics.Color
 private val PLAYER_BUTTON_WIDTH = 56.dp   // одинаковый шаг кнопок в портрете и горизонтали
 private val PLAYER_HEIGHT = 64.dp         // высота как у кнопок «Завершить» и «Стоп»
 
+private val SPEED_BUTTON_WIDTH = 40.dp     // узкая текстовая кнопка скорости слева от ряда
+
 private fun sendWalk(context: Context, action: String) {
     context.startService(Intent(context, TimerService::class.java).setAction(action))
+}
+
+private fun sendSpeed(context: Context, tenths: Int) {
+    context.startService(
+        Intent(context, TimerService::class.java)
+            .setAction(TimerService.ACTION_WALK_SPEED)
+            .putExtra(TimerService.EXTRA_WALK_SPEED, clampWalkSpeed(tenths))
+    )
+}
+
+private fun speedText(tenths: Int) = walkSpeedLabel(tenths, DecimalFormatSymbols.getInstance().decimalSeparator)
+
+/** Окно скорости: ползунок 0,5×–2× с шагом 0,1 и кнопки − / +. Меняет скорость сразу. */
+@Composable
+private fun SpeedDialog(current: Int, strings: AppStrings, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var tenths by remember { mutableStateOf(clampWalkSpeed(current)) }
+    fun set(v: Int) {
+        val c = clampWalkSpeed(v)
+        if (c != tenths) { tenths = c; sendSpeed(context, c) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.playerSpeed) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(speedText(tenths), style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { set(tenths - 1) }) { Icon(Icons.Default.Remove, "−") }
+                    Slider(
+                        value = tenths.toFloat(),
+                        onValueChange = { set(Math.round(it)) },
+                        valueRange = WALK_SPEED_MIN.toFloat()..WALK_SPEED_MAX.toFloat(),
+                        steps = WALK_SPEED_MAX - WALK_SPEED_MIN - 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { set(tenths + 1) }) { Icon(Icons.Default.Add, "+") }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = { set(WALK_SPEED_NORMAL) }) { Text(speedText(WALK_SPEED_NORMAL)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(strings.okButton) } }
+    )
 }
 
 /** Перемотка на 15 с: круговая стрелка с цифрой «15»; вперёд — та же стрелка, отражённая. */
@@ -48,7 +100,17 @@ private fun Seek15Icon(forward: Boolean, label: String, tint: Color) {
 private fun PlayerButtons(ui: WalkPlayerUi, strings: AppStrings) {
     val context = LocalContext.current
     val tint = MaterialTheme.colorScheme.onSurface
+    var speedOpen by remember { mutableStateOf(false) }
+    if (speedOpen) SpeedDialog(ui.speedTenths, strings) { speedOpen = false }
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // скорость — просто текст «1,2×» без рамки, узкая, чтобы влезть на экран 360 dp
+        Box(
+            Modifier.width(SPEED_BUTTON_WIDTH).height(48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = strings.playerSpeed) { speedOpen = true },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(speedText(ui.speedTenths), color = tint, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
         // иконок «15» в material-icons-extended нет (есть 5/10/30) — рисуем стрелку и цифру сами
         val items: List<Pair<String, @Composable () -> Unit>> = listOf(
             TimerService.ACTION_WALK_PREV to { Icon(Icons.Default.SkipPrevious, strings.playerPrevious, tint = tint) },

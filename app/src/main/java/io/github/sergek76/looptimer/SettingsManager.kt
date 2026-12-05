@@ -185,6 +185,11 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("walk_title_from_tag", true)
         set(value) = prefs.edit().putBoolean("walk_title_from_tag", value).apply()
 
+    // Скорость плеера прогулки в десятых: 10 = 1,0×, от 5 (0,5×) до 20 (2×). Одна на все прогулки
+    var walkSpeedTenths: Int
+        get() = clampWalkSpeed(prefs.getInt("walk_speed_tenths", WALK_SPEED_NORMAL))
+        set(value) = prefs.edit().putInt("walk_speed_tenths", clampWalkSpeed(value)).apply()
+
     // История прогулок — отдельно от сессии: clearSession() её не стирает
     private val walkPrefs = context.getSharedPreferences("loop_timer_walks", Context.MODE_PRIVATE)
 
@@ -281,6 +286,16 @@ class SettingsManager(context: Context) {
 // Правила ниже вынесены в простые функции, чтобы их проверяли автотесты (app/src/test)
 
 /** История «Недавние»: из сохранённой строки «900,1800» — до 4 корректных интервалов. */
+internal const val WALK_SPEED_MIN = 5
+internal const val WALK_SPEED_MAX = 20
+internal const val WALK_SPEED_NORMAL = 10
+
+internal fun clampWalkSpeed(tenths: Int): Int = tenths.coerceIn(WALK_SPEED_MIN, WALK_SPEED_MAX)
+
+/** «1,2×» — разделитель как в системе (запятая или точка). */
+internal fun walkSpeedLabel(tenths: Int, separator: Char): String =
+    "${tenths / 10}$separator${tenths % 10}×"
+
 internal fun parseRecent(raw: String?): List<Int> =
     raw.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..86399 }.take(4)
 

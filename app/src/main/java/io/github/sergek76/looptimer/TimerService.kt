@@ -139,6 +139,11 @@ class TimerService : Service() {
             ACTION_WALK_FORWARD -> walkPlayer?.forward15()
             ACTION_WALK_PREV -> walkPlayer?.previous()
             ACTION_WALK_NEXT -> walkPlayer?.next()
+            ACTION_WALK_SPEED -> {
+                val tenths = clampWalkSpeed(intent.getIntExtra(EXTRA_WALK_SPEED, WALK_SPEED_NORMAL))
+                settings.walkSpeedTenths = tenths
+                walkPlayer?.setSpeed(tenths)
+            }
             ACTION_PAUSE -> pauseSession()
             ACTION_RESUME -> resumeSession()
             ACTION_STOP -> {
@@ -667,6 +672,7 @@ class TimerService : Service() {
                 onAllTracksFailed = { onWalkPlayerFailed() }
             )
             walkPlayer = wp
+            wp.setSpeed(settings.walkSpeedTenths)
             wp.start(start.first, start.second) // аудиофокус ExoPlayer берёт сам
             startWalkUiUpdates()
             startFolderSaver()
@@ -1088,6 +1094,8 @@ class TimerService : Service() {
         const val ACTION_WALK_FORWARD = "io.github.sergek76.looptimer.action.WALK_FORWARD"
         const val ACTION_WALK_PREV = "io.github.sergek76.looptimer.action.WALK_PREV"
         const val ACTION_WALK_NEXT = "io.github.sergek76.looptimer.action.WALK_NEXT"
+        const val ACTION_WALK_SPEED = "io.github.sergek76.looptimer.action.WALK_SPEED"
+        const val EXTRA_WALK_SPEED = "walk_speed_tenths"
         const val ACTION_REFRESH = "io.github.sergek76.looptimer.action.REFRESH"
         const val ACTION_LAP_ALARM = "io.github.sergek76.looptimer.action.LAP_ALARM"
         const val EXTRA_INTERVAL_MS = "io.github.sergek76.looptimer.extra.INTERVAL_MS"

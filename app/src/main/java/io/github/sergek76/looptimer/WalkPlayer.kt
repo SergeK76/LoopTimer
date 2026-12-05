@@ -25,7 +25,8 @@ data class WalkPlayerUi(
     val count: Int,
     val positionMs: Long,
     val durationMs: Long,   // 0 — длина пока неизвестна
-    val isPlaying: Boolean
+    val isPlaying: Boolean,
+    val speedTenths: Int = WALK_SPEED_NORMAL
 )
 
 internal const val WALK_SEEK_STEP_MS = 15_000L
@@ -145,6 +146,8 @@ class WalkPlayer(
     fun forward15() = player.seekForward()
     fun previous() = player.seekToPrevious()   // порог 3 с — WALK_PREV_THRESHOLD_MS
     fun next() = player.seekToNextMediaItem()
+    /** Скорость в десятых (10 = 1×). Тон голоса ExoPlayer сохраняет сам. */
+    fun setSpeed(tenths: Int) = player.setPlaybackSpeed(clampWalkSpeed(tenths) / 10f)
 
     fun savePosition() {
         val i = player.currentMediaItemIndex
@@ -172,7 +175,8 @@ class WalkPlayer(
             count = tracks.size,
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
-            isPlaying = player.isPlaying
+            isPlaying = player.isPlaying,
+            speedTenths = Math.round(player.playbackParameters.speed * 10)
         )
     }
 

@@ -60,3 +60,14 @@ class SettingsLogicTest {
         assertNull(resolveRingtoneUri(null) { null })
     }
 }
+
+class WalkSpeedTest {
+    @org.junit.Test
+    fun speedIsClampedAndLabeled() {
+        org.junit.Assert.assertEquals(5, clampWalkSpeed(1))
+        org.junit.Assert.assertEquals(20, clampWalkSpeed(35))
+        org.junit.Assert.assertEquals("1,2×", walkSpeedLabel(12, ','))
+        org.junit.Assert.assertEquals("0.5×", walkSpeedLabel(5, '.'))
+        org.junit.Assert.assertEquals("2,0×", walkSpeedLabel(20, ','))
+    }
+}
